@@ -1,0 +1,6 @@
+ADDIN_ID=mpc-cloud
+ADDIN_NAME="MPC Cloud"
+ADDIN_SO=modeslot.so
+ADDIN_CONF=""
+ADDIN_FILES="mpc-cloudd mpc-cloud-nsmount mpc-cloud-start.sh uninstall-cloud.sh tile.slot icon.png page.png SETUP.md NOTICE.md OFL-TitilliumWeb.txt"
+ADDIN_DONE="MENU now has a Cloud tile (MPC OS 3.10.1). Sign in there with the QR code. On firmware the tile doesn't support yet, the Cloud screen is at http://<device>:8791 instead. Before removing this addin run sh /data/mpc-addins/mpc-cloud/uninstall-cloud.sh: it brings cloud-backed folders back first."

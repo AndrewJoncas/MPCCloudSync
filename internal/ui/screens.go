@@ -1,0 +1,956 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ajoncas/mpc-cloud/internal/app"
+	"github.com/ajoncas/mpc-cloud/internal/vault"
+)
+
+// ---------------------------------------------------------------- home
+
+type homeScreen struct {
+	folders listState
+}
+
+func (h *homeScreen) Title() string { return "Cloud" }
+
+func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	if len(s.Accounts) == 0 {
+		h.welcome(u, c, body, s)
+		return
+	}
+	// accounts, left
+	lx, lw := 28, 400
+	y := body.Min.Y + 34
+	sectionLabel(c, lx, y, "Accounts")
+	y += 18
+	for _, a := range s.Accounts {
+		a := a
+		r := image.Rect(lx, y, lx+lw, y+132)
+		c.RoundRect(r, 16, cPanel)
+		c.iconCloud(r.Min.X+44, r.Min.Y+46, 44, cAccent)
+		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+14, r.Max.X-16, r.Min.Y+50), a.Label, 26, true, cText)
+		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+48, r.Max.X-16, r.Min.Y+76), a.Email, 20, false, cDim)
+		st, col := accountState(a)
+		c.Circle(r.Min.X+92, r.Min.Y+98, 6, col)
+		c.TextIn(image.Rect(r.Min.X+106, r.Min.Y+84, r.Max.X-150, r.Min.Y+112), st, 20, true, cDim)
+		if a.Total > 0 {
+			bar := image.Rect(r.Max.X-140, r.Min.Y+94, r.Max.X-20, r.Min.Y+104)
+			progressBar(c, bar, float64(a.Used)/float64(a.Total), cDim)
+			c.TextRight(image.Rect(r.Max.X-200, r.Min.Y+104, r.Max.X-20, r.Min.Y+128), formatBytes(a.Used)+" of "+formatBytes(a.Total), 16, false, cFaint)
+		}
+		u.onTap(r, func() { u.Push(&accountScreen{id: a.ID}) })
+		y += 146
+		if y > body.Max.Y-200 {
+			break
+		}
+	}
+	add := image.Rect(lx, y, lx+lw, y+72)
+	c.RoundRect(add, 16, cPanel)
+	c.iconPlus(add.Min.X+44, add.Min.Y+36, 26, cAccent)
+	c.TextIn(image.Rect(add.Min.X+84, add.Min.Y, add.Max.X, add.Max.Y), "Add account", 26, true, cText)
+	u.onTap(add, func() { u.Push(&providerScreen{}) })
+
+	// folders, right
+	rx := lx + lw + 28
+	rw := u.w - rx - 40
+	y = body.Min.Y + 34
+	sectionLabel(c, rx, y, "Synced folders")
+	b1 := image.Rect(rx+rw-470, body.Min.Y+8, rx+rw-240, body.Min.Y+64)
+	b2 := image.Rect(rx+rw-226, body.Min.Y+8, rx+rw, body.Min.Y+64)
+	u.button(c, b1, "+ Cloud folder", false, func() { u.startAddCloud(s) })
+	u.button(c, b2, "+ MPC folder", false, func() { u.Push(&localBrowseScreen{}) })
+	view := image.Rect(rx, body.Min.Y+80, rx+rw, body.Max.Y-24)
+	if len(s.Roots) == 0 {
+		r := image.Rect(rx, view.Min.Y, rx+rw, view.Min.Y+300)
+		c.RoundRect(r, 16, cPanel)
+		yy := c.Paragraph(r.Min.X+32, r.Min.Y+56, rw-64, "Nothing synced yet.", 28, true, cText, 40)
+		yy = c.Paragraph(r.Min.X+32, yy+8, rw-64, "+ Cloud folder puts a OneDrive folder in the MPC's browser. Files download the first time you open them.", 22, false, cDim, 32)
+		c.Paragraph(r.Min.X+32, yy+12, rw-64, "+ MPC folder keeps a folder of yours (Projects, Samples…) backed up, and can free up space by keeping files you haven't used in the cloud only.", 22, false, cDim, 32)
+		return
+	}
+	u.list(c, view, &h.folders, len(s.Roots), 112, 12, func(cc *Canvas, i int, r image.Rectangle) {
+		rv := s.Roots[i]
+		cc.RoundRect(r, 16, cPanel)
+		kindIcon(cc, r.Min.X+48, r.Min.Y+56, rv.Kind)
+		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+14, r.Max.X-300, r.Min.Y+52), rv.Label, 28, true, cText)
+		sub := kindName(rv.Kind) + " · " + rv.AccountLabel
+		if rv.Where != "" {
+			sub += " · " + rv.Where
+		}
+		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+54, r.Max.X-300, r.Min.Y+84), sub, 20, false, cDim)
+		line3 := sizesText(rv)
+		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+80, r.Max.X-300, r.Min.Y+106), line3, 18, false, cFaint)
+		st, col := rootState(rv)
+		cc.TextRight(image.Rect(r.Max.X-300, r.Min.Y, r.Max.X-56, r.Max.Y), st, 22, true, col)
+		cc.iconChevron(r.Max.X-30, r.Min.Y+56, 28, false, cDim)
+		id := rv.ID
+		u.onTap(r, func() { u.Push(&folderScreen{id: id}) })
+	})
+}
+
+func (h *homeScreen) welcome(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	cx := u.w / 2
+	c.iconCloud(cx, body.Min.Y+120, 150, cAccent)
+	c.TextCenter(image.Rect(0, body.Min.Y+200, u.w, body.Min.Y+260), "Your cloud drives, right on the MPC", 40, true, cText)
+	y := body.Min.Y + 300
+	for _, l := range Wrap("Sign in with a QR code, then pick the OneDrive folders you want in the browser. Files only download when you use them, and your own folders can be kept backed up.", 820, 24, false) {
+		c.TextCenter(image.Rect(0, y-26, u.w, y+8), l, 24, false, cDim)
+		y += 34
+	}
+	b := image.Rect(cx-220, y+30, cx+220, y+110)
+	u.button(c, b, "Sign in to OneDrive", true, func() { u.Push(&signInScreen{}) })
+	c.TextCenter(image.Rect(0, b.Max.Y+20, u.w, b.Max.Y+60), "Google Drive is planned for a later version.", 20, false, cFaint)
+	if !s.ClientIDSet {
+		c.TextCenter(image.Rect(0, b.Max.Y+64, u.w, b.Max.Y+100), "No Microsoft app ID is set up yet: see SETUP.md in the addin's folder.", 20, true, cWarn)
+	}
+}
+
+func kindName(k string) string {
+	switch k {
+	case string(vault.KindCloud):
+		return "Cloud folder"
+	case string(vault.KindCloudBacked):
+		return "Cloud-backed"
+	case string(vault.KindBackup):
+		return "Backed up"
+	}
+	return k
+}
+
+func kindIcon(c *Canvas, cx, cy int, k string) {
+	switch k {
+	case string(vault.KindCloud):
+		c.iconCloud(cx, cy-4, 52, cAccent)
+	case string(vault.KindCloudBacked):
+		c.iconFolder(cx, cy, 46, cAccent)
+		c.iconCloud(cx+14, cy+12, 26, cWhite)
+	default:
+		c.iconFolder(cx, cy, 46, cDim)
+		c.iconArrowUp(cx+16, cy+12, 20, cGood)
+	}
+}
+
+func sizesText(rv app.RootView) string {
+	st := rv.Status
+	switch rv.Kind {
+	case string(vault.KindBackup):
+		return fmt.Sprintf("%s in %s", plural(st.Files, "file", "files"), formatBytes(st.AllBytes))
+	}
+	if st.Files == 0 {
+		return "Empty"
+	}
+	return fmt.Sprintf("%s · %s on the MPC · %s cloud only", plural(st.Files, "file", "files"), formatBytes(st.LocalBytes), itoa(st.CloudOnly))
+}
+
+func accountState(a app.AccountView) (string, color.Color) {
+	switch a.State {
+	case "ok":
+		return "Connected", cGood
+	case "offline":
+		return "Offline", cWarn
+	case "signin":
+		return "Sign in again", cBad
+	case "error":
+		return Ellipsize(a.Detail, 200, 20, true), cBad
+	}
+	return "Connecting", cFaint
+}
+
+func rootState(rv app.RootView) (string, color.Color) {
+	st := rv.Status
+	if st.State == "waiting" {
+		return "Drive not connected", cWarn
+	}
+	if rv.Problem != "" {
+		return "Not in the browser", cBad
+	}
+	for _, t := range st.Transfers {
+		if t.Total > 0 {
+			dir := "Downloading"
+			if t.Up {
+				dir = "Uploading"
+			}
+			return fmt.Sprintf("%s %d%%", dir, t.Done*100/t.Total), cAccent
+		}
+	}
+	switch st.State {
+	case "paused":
+		return "Paused", cWarn
+	case "offline":
+		return "Offline", cWarn
+	case "signin":
+		return "Sign in again", cBad
+	case "error":
+		return "Problem", cBad
+	case "listing":
+		return "Reading the cloud", cAccent
+	case "starting":
+		return "Starting", cFaint
+	}
+	if st.Pending > 0 {
+		return plural(st.Pending, "change waiting", "changes waiting"), cAccent
+	}
+	if st.Problems > 0 {
+		return plural(st.Problems, "file can't sync", "files can't sync"), cWarn
+	}
+	return "Up to date", cGood
+}
+
+func (u *UI) startAddCloud(s *app.Snapshot) {
+	if len(s.Accounts) == 0 {
+		u.Push(&signInScreen{})
+		return
+	}
+	if s.NeedsStorage {
+		u.Push(&driveScreen{})
+		return
+	}
+	if len(s.Accounts) == 1 {
+		u.Push(&remoteBrowseScreen{acct: s.Accounts[0].ID, label: s.Accounts[0].Label, path: "/"})
+		return
+	}
+	u.Push(&accountPickScreen{title: "Which account?", then: func(id, label string) {
+		u.Pop()
+		u.Push(&remoteBrowseScreen{acct: id, label: label, path: "/"})
+	}})
+}
+
+// ---------------------------------------------------------------- sign-in
+
+type providerScreen struct{}
+
+func (p *providerScreen) Title() string { return "Add an account" }
+
+func (p *providerScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	w := (u.w - 28*3) / 2
+	r1 := image.Rect(28, body.Min.Y+40, 28+w, body.Min.Y+340)
+	r2 := image.Rect(56+w, body.Min.Y+40, 56+2*w, body.Min.Y+340)
+	c.RoundRect(r1, 20, cPanel)
+	c.iconCloud(r1.Min.X+w/2, r1.Min.Y+100, 110, cAccent)
+	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+170, r1.Max.X, r1.Min.Y+220), "OneDrive", 36, true, cText)
+	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+222, r1.Max.X, r1.Min.Y+260), "Personal, work or school", 22, false, cDim)
+	u.onTap(r1, func() { u.Pop(); u.Push(&signInScreen{}) })
+	c.RoundRect(r2, 20, cPanel)
+	c.iconCloud(r2.Min.X+w/2, r2.Min.Y+100, 110, cLine)
+	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+170, r2.Max.X, r2.Min.Y+220), "Google Drive", 36, true, cFaint)
+	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+222, r2.Max.X, r2.Min.Y+260), "Coming in a later version", 22, false, cFaint)
+}
+
+type signInScreen struct {
+	started bool
+}
+
+func (si *signInScreen) Title() string { return "Sign in to OneDrive" }
+
+func (si *signInScreen) Back(u *UI) bool {
+	u.App.CancelSignIn()
+	return false
+}
+
+func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	if !si.started {
+		si.started = true
+		go u.App.StartSignIn()
+	}
+	v := s.SignIn
+	if v == nil || v.State == "starting" {
+		c.TextCenter(image.Rect(0, body.Min.Y+200, u.w, body.Min.Y+260), "Getting a sign-in code…", 32, true, cDim)
+		return
+	}
+	switch v.State {
+	case "error":
+		c.TextCenter(image.Rect(0, body.Min.Y+160, u.w, body.Min.Y+220), "Couldn't sign in", 36, true, cBad)
+		y := body.Min.Y + 270
+		for _, l := range Wrap(v.Err, 900, 24, false) {
+			c.TextCenter(image.Rect(0, y-26, u.w, y+8), l, 24, false, cDim)
+			y += 34
+		}
+		u.button(c, image.Rect(u.w/2-160, y+30, u.w/2+160, y+104), "Try again", true, func() {
+			si.started = false
+			u.App.CancelSignIn()
+		})
+		return
+	case "done":
+		c.iconCheck(u.w/2, body.Min.Y+150, 120, cGood)
+		c.TextCenter(image.Rect(0, body.Min.Y+220, u.w, body.Min.Y+280), "Signed in", 40, true, cText)
+		c.TextCenter(image.Rect(0, body.Min.Y+280, u.w, body.Min.Y+320), v.Who, 26, false, cDim)
+		u.button(c, image.Rect(u.w/2-330, body.Min.Y+380, u.w/2-10, body.Min.Y+456), "Done", false, func() {
+			u.App.CancelSignIn()
+			u.Home()
+		})
+		u.button(c, image.Rect(u.w/2+10, body.Min.Y+380, u.w/2+330, body.Min.Y+456), "Choose folders", true, func() {
+			u.App.CancelSignIn()
+			u.Home()
+			snap := u.App.Snapshot()
+			for _, a := range snap.Accounts {
+				if a.Email == v.Who {
+					if snap.NeedsStorage {
+						u.Push(&driveScreen{})
+						return
+					}
+					u.Push(&remoteBrowseScreen{acct: a.ID, label: a.Label, path: "/"})
+					return
+				}
+			}
+		})
+		return
+	}
+	// waiting: QR on the left, the code on the right
+	qrSize := min(body.Dy()-100, 440)
+	qx, qy := 60, body.Min.Y+(body.Dy()-qrSize)/2-10
+	c.QR(qx, qy, qrSize, v.URL)
+	c.TextCenter(image.Rect(qx, qy+qrSize+6, qx+qrSize, qy+qrSize+44), "Scan with your phone", 22, true, cDim)
+	x := qx + qrSize + 70
+	w := u.w - x - 50
+	y := body.Min.Y + 70
+	c.Text(x, y, "1", 30, true, cAccent)
+	y = c.Paragraph(x+40, y, w-40, "Scan the code, or open "+strings.TrimPrefix(v.URL, "https://")+" on any phone or computer.", 26, false, cText, 36)
+	y += 24
+	c.Text(x, y, "2", 30, true, cAccent)
+	c.Text(x+40, y, "Enter this code:", 26, false, cText)
+	y += 24
+	code := image.Rect(x+40, y, x+40+min(w-40, 520), y+110)
+	c.RoundRect(code, 18, cPanel2)
+	c.TextCenter(code, spaced(v.Code), 62, true, cWhite)
+	y = code.Max.Y + 58
+	c.Text(x, y, "3", 30, true, cAccent)
+	y = c.Paragraph(x+40, y, w-40, "Sign in with your Microsoft account (personal, work or school) and allow access to your files.", 26, false, cText, 36)
+	left := v.ExpiresIn.Round(time.Second)
+	c.Paragraph(x+40, y+30, w-40, fmt.Sprintf("This code works for %d:%02d more. This page updates by itself when you're done.", int(left.Minutes()), int(left.Seconds())%60), 20, false, cFaint, 28)
+}
+
+func spaced(code string) string {
+	if len(code) == 9 && code[4] != ' ' {
+		return code
+	}
+	return strings.Join(strings.Split(code, ""), " ")
+}
+
+// ---------------------------------------------------------------- accounts
+
+type accountPickScreen struct {
+	title string
+	then  func(id, label string)
+}
+
+func (p *accountPickScreen) Title() string { return p.title }
+
+func (p *accountPickScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	y := body.Min.Y + 30
+	for _, a := range s.Accounts {
+		a := a
+		u.row(c, image.Rect(28, y, u.w-28, y+100), a.Label, a.Email, "", nil, func() { p.then(a.ID, a.Label) })
+		y += 114
+	}
+}
+
+type accountScreen struct{ id string }
+
+func (a *accountScreen) Title() string { return "Account" }
+
+func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	var acc *app.AccountView
+	for i := range s.Accounts {
+		if s.Accounts[i].ID == a.id {
+			acc = &s.Accounts[i]
+		}
+	}
+	if acc == nil {
+		u.Pop()
+		return
+	}
+	r := image.Rect(28, body.Min.Y+28, u.w-28, body.Min.Y+200)
+	c.RoundRect(r, 18, cPanel)
+	c.iconCloud(r.Min.X+80, r.Min.Y+80, 90, cAccent)
+	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+24, r.Max.X-30, r.Min.Y+70), acc.Label, 34, true, cText)
+	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+72, r.Max.X-30, r.Min.Y+106), acc.Name+" · "+acc.Email, 24, false, cDim)
+	st, col := accountState(*acc)
+	c.Circle(r.Min.X+170, r.Min.Y+138, 7, col)
+	c.TextIn(image.Rect(r.Min.X+186, r.Min.Y+120, r.Min.X+600, r.Min.Y+156), st, 22, true, cDim)
+	if acc.Total > 0 {
+		progressBar(c, image.Rect(r.Max.X-420, r.Min.Y+132, r.Max.X-40, r.Min.Y+146), float64(acc.Used)/float64(acc.Total), cAccent)
+		c.TextRight(image.Rect(r.Max.X-420, r.Min.Y+100, r.Max.X-40, r.Min.Y+126), formatBytes(acc.Used)+" of "+formatBytes(acc.Total)+" used", 20, false, cDim)
+	}
+	y := r.Max.Y + 44
+	sectionLabel(c, 28, y, "Its folders")
+	y += 18
+	n := 0
+	for _, rv := range s.Roots {
+		if rv.Account != a.id {
+			continue
+		}
+		rv := rv
+		st, col := rootState(rv)
+		u.row(c, image.Rect(28, y, u.w-28, y+88), rv.Label, kindName(rv.Kind)+" · "+rv.RemotePath, st, col, func() { u.Push(&folderScreen{id: rv.ID}) })
+		y += 100
+		n++
+		if y > body.Max.Y-200 {
+			break
+		}
+	}
+	if n == 0 {
+		c.Text(28, y+30, "None yet.", 24, false, cDim)
+		y += 60
+	}
+	bw := 300
+	if acc.State == "signin" {
+		u.button(c, image.Rect(28, body.Max.Y-100, 28+bw, body.Max.Y-28), "Sign in again", true, func() { u.Push(&signInScreen{}) })
+	}
+	id := a.id
+	u.button(c, image.Rect(u.w-28-bw, body.Max.Y-100, u.w-28, body.Max.Y-28), "Sign out", false, func() {
+		u.Confirm("Sign out of "+acc.Label+"?", "Its folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from OneDrive.", "Sign out", true, func() {
+			u.Do(func() error { return u.App.RemoveAccount(id) }, "Signed out")
+			u.Home()
+		})
+	})
+}
+
+// ---------------------------------------------------------------- drive choice
+
+type driveScreen struct {
+	firstRun bool
+}
+
+func (d *driveScreen) Title() string { return "Where should cloud files go?" }
+
+func (d *driveScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	y := c.Paragraph(28, body.Min.Y+50, u.w-56, "Files you open from the cloud are kept on this drive, and the Cloud folder appears on it in the browser. A big, fast drive is best (an SSD or SD card). You can change it later only while no cloud folders are set up.", 24, false, cDim, 34)
+	y += 20
+	drives := u.App.Drives()
+	if len(drives) == 0 {
+		c.Text(28, y+30, "No drives found.", 26, true, cWarn)
+		return
+	}
+	for _, dr := range drives {
+		dr := dr
+		right := formatBytes(int64(dr.Free)) + " free"
+		sub := dr.Path + " · " + dr.FS + " · " + formatBytes(int64(dr.Total))
+		if s.Storage != nil && s.Storage.Path == dr.Path {
+			right = "Chosen · " + right
+		}
+		u.row(c, image.Rect(28, y, u.w-28, y+96), dr.Label, sub, right, cGood, func() {
+			if err := u.App.SetStorageDrive(dr.Path); err != nil {
+				u.Toast(err.Error())
+				return
+			}
+			u.Pop()
+			if d.firstRun {
+				u.Toast("Cloud files will be kept on " + dr.Label)
+			}
+		})
+		y += 108
+		if y > body.Max.Y-100 {
+			break
+		}
+	}
+}
+
+// ---------------------------------------------------------------- browsing the cloud
+
+type remoteBrowseScreen struct {
+	acct, label, path string
+	loadedFor         string
+	loading           bool
+	folders           []app.RemoteFolder
+	files             int
+	err               string
+	keepLocal         bool
+	st                listState
+}
+
+func (r *remoteBrowseScreen) Title() string { return "Choose a cloud folder" }
+
+func (r *remoteBrowseScreen) Back(u *UI) bool {
+	if r.path == "/" || r.path == "" {
+		return false
+	}
+	r.path = filepath.Dir(r.path)
+	r.st.offset = 0
+	return true
+}
+
+func (r *remoteBrowseScreen) load(u *UI) {
+	path := r.path
+	r.loadedFor, r.loading, r.err = path, true, ""
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		fs, files, err := u.App.ListRemoteFolders(ctx, r.acct, path)
+		u.mu.Lock()
+		if r.path == path {
+			r.folders, r.files, r.loading = fs, files, false
+			if err != nil {
+				r.err = err.Error()
+			}
+		}
+		u.mu.Unlock()
+		u.Invalidate()
+	}()
+}
+
+func (r *remoteBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	if r.loadedFor != r.path {
+		r.load(u)
+	}
+	crumb := r.label + strings.ReplaceAll(strings.TrimRight(r.path, "/"), "/", " › ")
+	c.TextIn(image.Rect(28, body.Min.Y+10, u.w-200, body.Min.Y+60), crumb, 26, true, cDim)
+	view := image.Rect(28, body.Min.Y+70, u.w-40, body.Max.Y-120)
+	switch {
+	case r.loading:
+		c.Text(28, view.Min.Y+50, "Reading…", 26, false, cDim)
+	case r.err != "":
+		c.Paragraph(28, view.Min.Y+50, u.w-56, r.err, 24, false, cBad, 34)
+	case len(r.folders) == 0:
+		c.Text(28, view.Min.Y+50, "No folders in here.", 26, false, cDim)
+	default:
+		u.list(c, view, &r.st, len(r.folders), 84, 10, func(cc *Canvas, i int, rr image.Rectangle) {
+			f := r.folders[i]
+			cc.RoundRect(rr, 14, cPanel)
+			cc.iconFolder(rr.Min.X+44, rr.Min.Y+42, 40, cAccent)
+			cc.TextIn(image.Rect(rr.Min.X+84, rr.Min.Y, rr.Max.X-60, rr.Max.Y), f.Name, 26, true, cText)
+			cc.iconChevron(rr.Max.X-30, rr.Min.Y+42, 28, false, cDim)
+			path := f.Path
+			u.onTap(rr, func() { r.path = path; r.st.offset = 0 })
+		})
+	}
+	// bottom bar: what will be added
+	bar := image.Rect(0, body.Max.Y-104, u.w, body.Max.Y)
+	c.Fill(bar, cPanel)
+	name := filepath.Base(r.path)
+	if r.path == "/" {
+		name = "all of " + r.label
+	}
+	info := plural(len(r.folders), "folder", "folders") + ", " + plural(r.files, "file", "files")
+	if r.loading {
+		info = ""
+	}
+	c.TextIn(image.Rect(28, bar.Min.Y+10, 520, bar.Min.Y+56), "Show "+name+" in the browser", 24, true, cText)
+	c.TextIn(image.Rect(28, bar.Min.Y+52, 520, bar.Max.Y-8), info, 20, false, cDim)
+	tg := image.Rect(540, bar.Min.Y+16, 900, bar.Max.Y-16)
+	c.RoundRect(tg, 12, cPanel2)
+	c.TextIn(image.Rect(tg.Min.X+18, tg.Min.Y, tg.Max.X-90, tg.Max.Y), "Keep all on the MPC", 22, true, cText)
+	sw := image.Rect(tg.Max.X-80, tg.Min.Y+16, tg.Max.X-16, tg.Max.Y-16)
+	if r.keepLocal {
+		c.RoundRect(sw, 20, cAccent)
+		c.Circle(sw.Max.X-20, sw.Min.Y+sw.Dy()/2, 13, cWhite)
+	} else {
+		c.RoundRect(sw, 20, cLine)
+		c.Circle(sw.Min.X+20, sw.Min.Y+sw.Dy()/2, 13, cDim)
+	}
+	u.onTap(tg, func() { r.keepLocal = !r.keepLocal })
+	add := image.Rect(u.w-340, bar.Min.Y+16, u.w-28, bar.Max.Y-16)
+	u.button(c, add, "Add to browser", true, func() {
+		acct, path, keep := r.acct, r.path, r.keepLocal
+		u.Do(func() error {
+			if err := u.App.AddCloudFolder(acct, path, keep); err != nil {
+				return err
+			}
+			u.mu.Lock()
+			u.Home()
+			u.mu.Unlock()
+			return nil
+		}, "Added. Find it in the browser under Cloud.")
+	})
+}
+
+// ---------------------------------------------------------------- browsing the MPC
+
+type localBrowseScreen struct {
+	path      string
+	loadedFor string
+	folders   []app.LocalFolder
+	err       string
+	st        listState
+	loaded    bool
+}
+
+func (l *localBrowseScreen) Title() string { return "Choose an MPC folder" }
+
+func (l *localBrowseScreen) Back(u *UI) bool {
+	if l.path == "" {
+		return false
+	}
+	parent := filepath.Dir(l.path)
+	for _, d := range u.App.Drives() {
+		if l.path == d.Path || strings.HasSuffix(l.path, "Documents") && parent == d.Path {
+			parent = ""
+		}
+	}
+	l.path, l.loaded, l.st.offset = parent, false, 0
+	return true
+}
+
+func (l *localBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	if !l.loaded || l.loadedFor != l.path {
+		l.folders, l.err = nil, ""
+		fs, err := u.App.ListLocalFolders(l.path)
+		if err != nil {
+			l.err = err.Error()
+		}
+		l.folders, l.loaded, l.loadedFor = fs, true, l.path
+	}
+	crumb := "Drives"
+	if l.path != "" {
+		crumb = app.BrowserPath(l.path)
+	}
+	c.TextIn(image.Rect(28, body.Min.Y+10, u.w-200, body.Min.Y+60), crumb, 26, true, cDim)
+	bottom := body.Max.Y - 24
+	if l.path != "" {
+		bottom = body.Max.Y - 120
+	}
+	view := image.Rect(28, body.Min.Y+70, u.w-40, bottom)
+	switch {
+	case l.err != "":
+		c.Paragraph(28, view.Min.Y+50, u.w-56, l.err, 24, false, cBad, 34)
+	case len(l.folders) == 0:
+		c.Text(28, view.Min.Y+50, "No folders in here.", 26, false, cDim)
+	default:
+		u.list(c, view, &l.st, len(l.folders), 84, 10, func(cc *Canvas, i int, rr image.Rectangle) {
+			f := l.folders[i]
+			cc.RoundRect(rr, 14, cPanel)
+			if l.path == "" {
+				cc.iconMPC(rr.Min.X+44, rr.Min.Y+42, 44, cDim, cPanel)
+			} else {
+				cc.iconFolder(rr.Min.X+44, rr.Min.Y+42, 40, cDim)
+			}
+			cc.TextIn(image.Rect(rr.Min.X+84, rr.Min.Y, rr.Max.X-260, rr.Max.Y), f.Name, 26, true, cText)
+			if f.Synced {
+				cc.TextRight(image.Rect(rr.Max.X-300, rr.Min.Y, rr.Max.X-60, rr.Max.Y), "Already synced", 20, true, cGood)
+			}
+			cc.iconChevron(rr.Max.X-30, rr.Min.Y+42, 28, false, cDim)
+			p := f.Path
+			u.onTap(rr, func() { l.path, l.loaded, l.st.offset = p, false, 0 })
+		})
+	}
+	if l.path == "" {
+		return
+	}
+	bar := image.Rect(0, body.Max.Y-104, u.w, body.Max.Y)
+	c.Fill(bar, cPanel)
+	name := filepath.Base(l.path)
+	c.TextIn(image.Rect(28, bar.Min.Y, u.w-400, bar.Max.Y), "Keep "+name+" in the cloud", 26, true, cText)
+	path := l.path
+	u.button(c, image.Rect(u.w-360, bar.Min.Y+16, u.w-28, bar.Max.Y-16), "Use this folder", true, func() {
+		snap := u.App.Snapshot()
+		if len(snap.Accounts) == 0 {
+			u.Push(&signInScreen{})
+			return
+		}
+		u.Push(&workModeScreen{local: path, acct: snap.Accounts[0].ID, label: snap.Accounts[0].Label})
+	})
+}
+
+type workModeScreen struct {
+	local, acct, label string
+	mode               vault.Kind
+}
+
+func (w *workModeScreen) Title() string { return "How should " + filepath.Base(w.local) + " sync?" }
+
+func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	if w.mode == "" {
+		w.mode = vault.KindBackup
+	}
+	cw := (u.w - 28*3) / 2
+	cards := []struct {
+		kind  vault.Kind
+		title string
+		text  string
+	}{
+		{vault.KindBackup, "Keep backed up", "The folder stays exactly as it is on the MPC. Whenever something in it changes, the change is copied to OneDrive. Nothing is ever removed from the MPC."},
+		{vault.KindCloudBacked, "Cloud-backed, frees space", fmt.Sprintf("The folder stays in the same place in the browser, but files you haven't opened for %s are removed from the MPC once they're safely in OneDrive. They download again the moment you open them.", daysText(s.FreeUpDays))},
+	}
+	for i, cd := range cards {
+		cd := cd
+		r := image.Rect(28+i*(cw+28), body.Min.Y+28, 28+i*(cw+28)+cw, body.Min.Y+360)
+		bg := cPanel
+		if w.mode == cd.kind {
+			c.RoundRect(r.Inset(-4), 22, cAccent)
+		}
+		c.RoundRect(r, 18, bg)
+		kindIcon(c, r.Min.X+60, r.Min.Y+64, string(cd.kind))
+		c.Text(r.Min.X+110, r.Min.Y+76, cd.title, 30, true, cText)
+		c.Paragraph(r.Min.X+32, r.Min.Y+140, cw-64, cd.text, 22, false, cDim, 32)
+		u.onTap(r, func() { w.mode = cd.kind })
+	}
+	y := body.Min.Y + 410
+	dest := w.label + " › MPC Cloud › " + s.DeviceName + " › " + filepath.Base(w.local)
+	c.Text(28, y, "In the cloud: "+dest, 24, false, cDim)
+	if len(s.Accounts) > 1 {
+		u.button(c, image.Rect(u.w-360, y-40, u.w-28, y+16), "Change account", false, func() {
+			u.Push(&accountPickScreen{title: "Which account?", then: func(id, label string) {
+				w.acct, w.label = id, label
+				u.Pop()
+			}})
+		})
+	}
+	if w.mode == vault.KindCloudBacked {
+		c.Paragraph(28, y+44, u.w-56, "Close any project from this folder first: its files move to the cloud store on the same drive (nothing is copied, so it's quick), and the folder is served from there.", 22, false, cWarn, 32)
+	}
+	local, acct, mode := w.local, w.acct, w.mode
+	u.button(c, image.Rect(u.w-360, body.Max.Y-100, u.w-28, body.Max.Y-28), "Start", true, func() {
+		u.Do(func() error {
+			if err := u.App.AddWorkingFolder(acct, local, mode); err != nil {
+				return err
+			}
+			u.mu.Lock()
+			u.Home()
+			u.mu.Unlock()
+			return nil
+		}, filepath.Base(local)+" is now kept in the cloud")
+	})
+}
+
+// ---------------------------------------------------------------- one folder
+
+type folderScreen struct{ id string }
+
+func (f *folderScreen) Title() string { return "Folder" }
+
+func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	var rv *app.RootView
+	for i := range s.Roots {
+		if s.Roots[i].ID == f.id {
+			rv = &s.Roots[i]
+		}
+	}
+	if rv == nil {
+		u.Pop()
+		return
+	}
+	st := rv.Status
+	// summary card, left
+	r := image.Rect(28, body.Min.Y+24, 640, body.Max.Y-24)
+	c.RoundRect(r, 18, cPanel)
+	kindIcon(c, r.Min.X+60, r.Min.Y+64, rv.Kind)
+	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+30, r.Max.X-24, r.Min.Y+80), rv.Label, 34, true, cText)
+	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+76, r.Max.X-24, r.Min.Y+106), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim)
+	state, col := rootState(*rv)
+	c.Circle(r.Min.X+40, r.Min.Y+152, 9, col)
+	c.TextIn(image.Rect(r.Min.X+60, r.Min.Y+132, r.Max.X-24, r.Min.Y+172), state, 28, true, cText)
+	y := r.Min.Y + 210
+	line := func(k, v string) {
+		c.Text(r.Min.X+32, y, k, 20, true, cFaint)
+		c.TextIn(image.Rect(r.Min.X+200, y-24, r.Max.X-24, y+8), v, 22, false, cText)
+		y += 40
+	}
+	if rv.Where != "" {
+		line("In the browser", rv.Where)
+	}
+	line("In the cloud", rv.AccountLabel+strings.ReplaceAll(rv.RemotePath, "/", " › "))
+	line("Files", fmt.Sprintf("%d in %s", st.Files, formatBytes(st.AllBytes)))
+	if rv.Kind != string(vault.KindBackup) {
+		line("On the MPC", fmt.Sprintf("%d (%s)", st.LocalFiles, formatBytes(st.LocalBytes)))
+		line("Cloud only", itoa(st.CloudOnly))
+	}
+	line("Waiting", itoa(st.Pending))
+	line("Last checked", ago(st.LastSync))
+	if rv.Problem != "" {
+		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, rv.Problem, 20, true, cBad, 28)
+	}
+	if st.Detail != "" && st.State == "error" {
+		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, st.Detail, 20, false, cBad, 28)
+	}
+	if st.Problems > 0 {
+		c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, plural(st.Problems, "file has", "files have")+" a name OneDrive doesn't allow (\" * : < > ? / \\ |); rename to sync.", 20, false, cWarn, 28)
+	}
+	for i, t := range st.Transfers {
+		if i >= 2 {
+			break
+		}
+		ty := r.Max.Y - 100 + i*48
+		dir := "↓"
+		if t.Up {
+			dir = "↑"
+		}
+		c.TextIn(image.Rect(r.Min.X+32, ty-20, r.Min.X+340, ty+10), dir+" "+filepath.Base(t.Path), 20, true, cText)
+		if t.Total > 0 {
+			progressBar(c, image.Rect(r.Min.X+350, ty-8, r.Max.X-32, ty+4), float64(t.Done)/float64(t.Total), cAccent)
+		}
+	}
+
+	// actions, right
+	x0, x1 := 668, u.w-28
+	ay := body.Min.Y + 24
+	id := rv.ID
+	u.button(c, image.Rect(x0, ay, x0+(x1-x0)/2-8, ay+72), "Sync now", true, func() { u.App.SyncNow(id); u.Toast("Checking now") })
+	pauseLabel := "Pause"
+	if rv.Paused {
+		pauseLabel = "Resume"
+	}
+	paused := rv.Paused
+	u.button(c, image.Rect(x0+(x1-x0)/2+8, ay, x1, ay+72), pauseLabel, false, func() {
+		u.Do(func() error { return u.App.SetRootPaused(id, !paused) }, "")
+	})
+	ay += 92
+	if rv.Kind != string(vault.KindBackup) {
+		keep := rv.KeepLocal
+		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Keep all files on the MPC", "Download everything and never free up", keep, func(on bool) {
+			u.Do(func() error { return u.App.SetKeepLocal(id, on) }, "")
+		})
+		ay += 108
+		days := rv.FreeUpDays
+		val := daysText(days)
+		if days < 0 {
+			val = "Default (" + daysText(s.FreeUpDays) + ")"
+			if s.FreeUpDays == 0 {
+				val = "Default (never)"
+			}
+		}
+		u.stepper(c, image.Rect(x0, ay, x1, ay+96), "Free up after", "Unused for this long", val,
+			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, -1, true)) }, "") },
+			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, 1, true)) }, "") })
+		ay += 108
+		u.button(c, image.Rect(x0, ay, x1, ay+72), "Free up space now", false, func() {
+			u.Confirm("Free up space now?", "Every file of "+rv.Label+" that is safely in OneDrive is removed from the MPC. They stay in the browser and download again when you open them.", "Free up", false, func() {
+				u.DoMsg(func() (string, error) { return "Freed up " + formatBytes(u.App.FreeUpNow(id)), nil })
+			})
+		})
+		ay += 92
+	} else {
+		mirror := rv.MirrorDeletes
+		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "When a file is deleted on the MPC (OneDrive keeps it in its recycle bin)", mirror, func(on bool) {
+			u.Do(func() error { return u.App.SetMirrorDeletes(id, on) }, "")
+		})
+		ay += 108
+	}
+	stop := "Stop syncing"
+	text := "It leaves the browser. Nothing is deleted from OneDrive."
+	switch rv.Kind {
+	case string(vault.KindCloudBacked):
+		stop = "Bring back to the MPC"
+		text = "Every file is downloaded and " + rv.Label + " becomes a plain folder on the MPC again. The copy in OneDrive stays."
+	case string(vault.KindBackup):
+		text = "Changes stop being copied. The backup in OneDrive stays."
+	}
+	u.button(c, image.Rect(x0, body.Max.Y-100, x1, body.Max.Y-28), stop, false, func() {
+		u.Confirm(stop+"?", text, stop, true, func() {
+			u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Done")
+			u.Home()
+		})
+	})
+}
+
+// ---------------------------------------------------------------- settings
+
+type settingsScreen struct{}
+
+func (st *settingsScreen) Title() string { return "Settings" }
+
+func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	x0, x1 := 28, 760
+	y := body.Min.Y + 24
+	drive := "Not chosen"
+	if s.Storage != nil {
+		drive = s.Storage.Label + " (" + s.Storage.Path + ")"
+		if s.Storage.Total > 0 {
+			drive += " · " + formatBytes(int64(s.Storage.Free)) + " free"
+		}
+	}
+	u.row(c, image.Rect(x0, y, x1, y+96), "Drive for cloud files", drive, "", nil, func() { u.Push(&driveScreen{}) })
+	y += 108
+	days := s.FreeUpDays
+	u.stepper(c, image.Rect(x0, y, x1, y+96), "Free up after", "Default for cloud folders", daysText(days),
+		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, -1, false)) }, "") },
+		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
+	y += 108
+	web := s.WebPage
+	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", "This screen on a phone or computer on your network", web, func(on bool) {
+		u.Do(func() error { return u.App.SetWebPage(on) }, "")
+	})
+	y += 108
+	u.row(c, image.Rect(x0, y, x1, y+96), "Recent activity", "Downloads, uploads, conflicts and problems", "", nil, func() { u.Push(&activityScreen{}) })
+	y += 108
+
+	// right column: about and the phone page's address
+	rx := x1 + 28
+	r := image.Rect(rx, body.Min.Y+24, u.w-28, body.Max.Y-24)
+	c.RoundRect(r, 18, cPanel)
+	yy := r.Min.Y + 50
+	c.Text(r.Min.X+28, yy, "MPC Cloud "+u.Version, 26, true, cText)
+	yy += 38
+	c.Text(r.Min.X+28, yy, "This MPC: "+s.DeviceName, 22, false, cDim)
+	yy += 34
+	appID := "App ID set up"
+	if !s.ClientIDSet {
+		appID = "No app ID: see SETUP.md"
+	}
+	c.Text(r.Min.X+28, yy, appID, 22, false, cDim)
+	yy += 34
+	if s.FUSEProblem != "" {
+		yy = c.Paragraph(r.Min.X+28, yy, r.Dx()-56, s.FUSEProblem, 20, true, cBad, 28)
+	}
+	if web {
+		ips := localIPs()
+		if len(ips) > 0 {
+			url := fmt.Sprintf("http://%s:%d", ips[0], s.WebPort)
+			qs := min(r.Dx()-56, r.Max.Y-yy-90)
+			if qs > 120 {
+				c.QR(r.Min.X+(r.Dx()-qs)/2, yy+10, qs, url)
+				yy += qs + 50
+			}
+			c.TextCenter(image.Rect(r.Min.X, yy-10, r.Max.X, yy+24), url, 24, true, cText)
+		}
+	}
+}
+
+// ---------------------------------------------------------------- activity
+
+type activityScreen struct{ st listState }
+
+func (a *activityScreen) Title() string { return "Recent activity" }
+
+func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	ev := s.Activity
+	if len(ev) == 0 {
+		c.Text(28, body.Min.Y+80, "Nothing yet.", 26, false, cDim)
+		return
+	}
+	labels := map[string]string{}
+	for _, r := range s.Roots {
+		labels[r.ID] = r.Label
+	}
+	view := image.Rect(28, body.Min.Y+20, u.w-40, body.Max.Y-20)
+	n := len(ev)
+	u.list(c, view, &a.st, n, 76, 6, func(cc *Canvas, i int, r image.Rectangle) {
+		e := ev[n-1-i]
+		cc.RoundRect(r, 12, cPanel)
+		col := cDim
+		switch e.Kind {
+		case "download":
+			cc.iconArrowDown(r.Min.X+36, r.Min.Y+38, 28, cAccent)
+		case "upload":
+			cc.iconArrowUp(r.Min.X+36, r.Min.Y+38, 28, cGood)
+		case "conflict":
+			col = cWarn
+			cc.Circle(r.Min.X+36, r.Min.Y+38, 10, cWarn)
+		case "error":
+			col = cBad
+			cc.Circle(r.Min.X+36, r.Min.Y+38, 10, cBad)
+		default:
+			cc.Circle(r.Min.X+36, r.Min.Y+38, 7, cFaint)
+		}
+		title := e.Text
+		if e.Path != "" {
+			title = filepath.Base(e.Path) + ": " + e.Text
+		}
+		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+6, r.Max.X-200, r.Min.Y+44), title, 22, true, col)
+		sub := labels[e.Root]
+		if e.Path != "" {
+			sub += " › " + strings.ReplaceAll(e.Path, "/", " › ")
+		}
+		if e.Bytes > 0 {
+			sub += " · " + formatBytes(e.Bytes)
+		}
+		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+40, r.Max.X-200, r.Max.Y-6), sub, 18, false, cFaint)
+		cc.TextRight(image.Rect(r.Max.X-190, r.Min.Y, r.Max.X-20, r.Max.Y), ago(e.Time), 20, false, cFaint)
+	})
+}

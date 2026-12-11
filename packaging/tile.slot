@@ -1,0 +1,5 @@
+name=Cloud
+page_dir=/run/openmpc-page/slots/mpc-cloud
+icon=/data/mpc-addins/mpc-cloud/icon.png
+page=/data/mpc-addins/mpc-cloud/page.png
+start=/data/mpc-addins/mpc-cloud/mpc-cloud-start.sh

@@ -1,0 +1,801 @@
+// Package app ties accounts, synced folders, mounts and settings together. The tile UI and the phone page drive it
+// through Snapshot and the action methods.
+package app
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/hanwen/go-fuse/v2/fuse"
+
+	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/ajoncas/mpc-cloud/internal/device"
+	"github.com/ajoncas/mpc-cloud/internal/msauth"
+	"github.com/ajoncas/mpc-cloud/internal/onedrive"
+	"github.com/ajoncas/mpc-cloud/internal/vault"
+)
+
+// Options are fixed at start.
+type Options struct {
+	Dir        string // config.json and accounts/ (the addin's folder)
+	ClientID   string // built-in app registration; config.json's client_id wins
+	Authority  string // tests and demo: a fake sign-in server
+	Graph      string // tests and demo: a fake Graph
+	PollEvery  time.Duration
+	NoMount    bool                     // tests: no FUSE
+	MountRoot  func(path string) string // tests: where a folder's drive starts (default: from the mount table)
+	Logf       func(string, ...any)
+	NSHelper   string        // mpc-cloud-nsmount, for an MPC in its own mount namespace
+	DriveEvery time.Duration // how often to look for drives that came back (default 10 s)
+}
+
+type account struct {
+	file   AccountFile
+	src    *msauth.Source
+	prov   cloud.Provider
+	info   cloud.AccountInfo
+	state  string
+	detail string
+	infoAt time.Time
+	wake   chan struct{}
+	cancel context.CancelFunc
+}
+
+type rootRT struct {
+	r        *vault.Root
+	srv      *fuse.Server
+	cancel   context.CancelFunc
+	mountErr string
+	hidden   bool // mounted, but MPC doesn't see it
+	nsPid    int  // mounted inside this MPC's mount namespace with the helper
+}
+
+type signIn struct {
+	code   *msauth.DeviceCode
+	state  string // "starting", "waiting", "done", "error"
+	err    string
+	who    string
+	cancel context.CancelFunc
+}
+
+// App is the running service.
+type App struct {
+	opt Options
+
+	mu       sync.Mutex
+	cfg      Config
+	accounts map[string]*account
+	roots    map[string]*rootRT
+	waiting  map[string]vault.Spec // folders whose drive isn't connected
+	sign     *signIn
+	activity []vault.Event
+	busy     string
+	busyDone float64
+	fuseErr  string
+	onWeb    func(bool)
+	changed  chan struct{}
+	ctx      context.Context
+}
+
+func New(opt Options) (*App, error) {
+	if opt.PollEvery == 0 {
+		opt.PollEvery = 60 * time.Second
+	}
+	if opt.Logf == nil {
+		opt.Logf = log.Printf
+	}
+	a := &App{opt: opt, cfg: defaultConfig(), accounts: map[string]*account{}, roots: map[string]*rootRT{},
+		waiting: map[string]vault.Spec{}, changed: make(chan struct{}, 1)}
+	if err := loadJSON(filepath.Join(opt.Dir, "config.json"), &a.cfg); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("config.json: %w", err)
+	}
+	if a.cfg.WebPort == 0 {
+		a.cfg.WebPort = 8791
+	}
+	if a.cfg.DeviceName == "" {
+		a.cfg.DeviceName = device.Name()
+	}
+	return a, nil
+}
+
+func (a *App) logf(f string, v ...any) { a.opt.Logf(f, v...) }
+
+// Changed is signalled (coalesced) whenever something visible changes.
+func (a *App) Changed() <-chan struct{} { return a.changed }
+
+func (a *App) notify() {
+	select {
+	case a.changed <- struct{}{}:
+	default:
+	}
+}
+
+func (a *App) saveConfig() error {
+	return saveJSON(filepath.Join(a.opt.Dir, "config.json"), a.cfg, 0o600)
+}
+
+func (a *App) authCfg() *msauth.Config {
+	id := a.cfg.ClientID
+	if id == "" {
+		id = a.opt.ClientID
+	}
+	return &msauth.Config{ClientID: id, Tenant: a.cfg.Tenant, Authority: a.opt.Authority}
+}
+
+func (a *App) emit(e vault.Event) {
+	a.mu.Lock()
+	a.activity = append(a.activity, e)
+	if len(a.activity) > 300 {
+		a.activity = a.activity[len(a.activity)-300:]
+	}
+	a.mu.Unlock()
+	if e.Kind == "error" || e.Kind == "conflict" {
+		a.logf("%s %s: %s %s", e.Kind, e.Root, e.Path, e.Text)
+	}
+	a.notify()
+}
+
+// Start loads accounts and roots and starts their work. It returns at once.
+func (a *App) Start(ctx context.Context) error {
+	a.ctx = ctx
+	if !a.opt.NoMount {
+		if err := device.FUSE(); err != nil {
+			a.fuseErr = err.Error()
+			a.logf("%v", err)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(a.opt.Dir, "accounts", "*.json"))
+	for _, f := range files {
+		var af AccountFile
+		if err := loadJSON(f, &af); err != nil {
+			a.logf("account %s: %v", f, err)
+			continue
+		}
+		a.addAccount(af)
+	}
+	a.mu.Lock()
+	specs := append([]vault.Spec(nil), a.cfg.Roots...)
+	a.mu.Unlock()
+	for _, s := range specs {
+		if err := a.startRoot(s, false); err != nil {
+			a.logf("folder %s: %v", s.Label, err)
+		}
+	}
+	for _, ac := range a.accountList() {
+		a.runAccount(ac)
+	}
+	if !a.opt.NoMount {
+		go a.watchMPC(ctx)
+	}
+	go a.watchDrives(ctx)
+	go func() {
+		<-ctx.Done()
+		a.Stop()
+	}()
+	return nil
+}
+
+// Stop unmounts everything and saves indexes.
+func (a *App) Stop() {
+	a.mu.Lock()
+	rts := make([]*rootRT, 0, len(a.roots))
+	for _, rt := range a.roots {
+		rts = append(rts, rt)
+	}
+	a.mu.Unlock()
+	for _, rt := range rts {
+		a.stopRoot(rt)
+	}
+}
+
+func (a *App) accountList() []*account {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]*account, 0, len(a.accounts))
+	for _, ac := range a.accounts {
+		out = append(out, ac)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].file.Label < out[j].file.Label })
+	return out
+}
+
+func (a *App) accountFile(id string) string {
+	return filepath.Join(a.opt.Dir, "accounts", id+".json")
+}
+
+func (a *App) addAccount(af AccountFile) *account {
+	ac := &account{file: af, state: "starting", wake: make(chan struct{}, 1)}
+	ac.src = msauth.NewSource(a.authCfg(), af.Token, func(t msauth.Token) {
+		a.mu.Lock()
+		ac.file.Token = t
+		f := ac.file
+		a.mu.Unlock()
+		if err := saveJSON(a.accountFile(f.ID), f, 0o600); err != nil {
+			a.logf("saving tokens: %v", err)
+		}
+	})
+	c := onedrive.New(ac.src)
+	if a.opt.Graph != "" {
+		c.Graph = a.opt.Graph
+	}
+	ac.prov = c
+	a.mu.Lock()
+	a.accounts[af.ID] = ac
+	a.mu.Unlock()
+	return ac
+}
+
+func (a *App) provider(acctID string) func() (cloud.Provider, error) {
+	return func() (cloud.Provider, error) {
+		a.mu.Lock()
+		ac := a.accounts[acctID]
+		a.mu.Unlock()
+		if ac == nil {
+			return nil, fmt.Errorf("%w: the account was removed", cloud.ErrAuth)
+		}
+		if err := ac.src.NeedsSignIn(); err != nil {
+			return nil, fmt.Errorf("%w: %v", cloud.ErrAuth, err)
+		}
+		return ac.prov, nil
+	}
+}
+
+func (a *App) setAccountState(ac *account, state, detail string) {
+	a.mu.Lock()
+	changed := ac.state != state || ac.detail != detail
+	ac.state, ac.detail = state, detail
+	a.mu.Unlock()
+	if changed {
+		a.notify()
+	}
+}
+
+func (a *App) rootsOf(acctID string) []*rootRT {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []*rootRT
+	for _, rt := range a.roots {
+		if rt.r.Spec.Account == acctID {
+			out = append(out, rt)
+		}
+	}
+	return out
+}
+
+// runAccount keeps an account's info and change feed going until the account is removed.
+func (a *App) runAccount(ac *account) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.mu.Lock()
+	ac.cancel = cancel
+	a.mu.Unlock()
+	go func() {
+		backoff := time.Duration(0)
+		for ctx.Err() == nil {
+			err := a.pollAccount(ctx, ac)
+			wait := a.opt.PollEvery
+			switch {
+			case err == nil:
+				backoff = 0
+				a.setAccountState(ac, "ok", "")
+			case ctx.Err() != nil:
+				return
+			case errors.Is(err, cloud.ErrAuth):
+				a.setAccountState(ac, "signin", "Sign in again")
+				wait = 10 * time.Minute
+			case cloud.Temporary(err):
+				a.setAccountState(ac, "offline", "No connection")
+				if backoff == 0 {
+					backoff = 10 * time.Second
+				} else if backoff < 5*time.Minute {
+					backoff *= 2
+				}
+				wait = backoff
+			default:
+				a.setAccountState(ac, "error", err.Error())
+				wait = 2 * time.Minute
+			}
+			t := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-ac.wake:
+			case <-t.C:
+			}
+			t.Stop()
+		}
+	}()
+}
+
+func (a *App) pollAccount(ctx context.Context, ac *account) error {
+	a.mu.Lock()
+	stale := time.Since(ac.infoAt) > 15*time.Minute
+	a.mu.Unlock()
+	if stale {
+		info, err := ac.prov.Info(ctx)
+		if err != nil {
+			return err
+		}
+		a.mu.Lock()
+		ac.info, ac.infoAt = info, time.Now()
+		a.mu.Unlock()
+	}
+	a.mu.Lock()
+	cursor := ac.file.Cursor
+	a.mu.Unlock()
+	saveCursor := func(c string) {
+		a.mu.Lock()
+		ac.file.Cursor = c
+		f := ac.file
+		a.mu.Unlock()
+		saveJSON(a.accountFile(f.ID), f, 0o600)
+	}
+	if cursor == "" {
+		c, err := ac.prov.LatestCursor(ctx)
+		if err != nil {
+			return err
+		}
+		cursor = c
+		saveCursor(c)
+		for _, rt := range a.rootsOf(ac.file.ID) {
+			if err := rt.r.Relist(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	// roots added since (or whose index is new) are listed once
+	for _, rt := range a.rootsOf(ac.file.ID) {
+		if !rt.r.Ready() {
+			if err := rt.r.Relist(ctx); err != nil {
+				return err
+			}
+			if rt.r.Spec.Kind == vault.KindBackup {
+				rt.r.Scan()
+			}
+		} else {
+			rt.r.MarkReady()
+		}
+	}
+	ch, err := ac.prov.Delta(ctx, cursor)
+	if err != nil {
+		return err
+	}
+	if ch.Reset {
+		c, err := ac.prov.LatestCursor(ctx)
+		if err != nil {
+			return err
+		}
+		for _, rt := range a.rootsOf(ac.file.ID) {
+			if err := rt.r.Relist(ctx); err != nil {
+				return err
+			}
+		}
+		saveCursor(c)
+		return nil
+	}
+	if len(ch.Items) > 0 {
+		for _, rt := range a.rootsOf(ac.file.ID) {
+			rt.r.ApplyChanges(ch.Items)
+		}
+		a.notify()
+	}
+	if ch.Next != cursor {
+		saveCursor(ch.Next)
+	}
+	return nil
+}
+
+// ---- roots ----
+
+func (a *App) env(acct string) vault.Env {
+	return vault.Env{
+		Provider: a.provider(acct),
+		Emit:     a.emit,
+		FreeUpDays: func() int {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return a.cfg.FreeUpDays
+		},
+	}
+}
+
+func (a *App) mountRoot(p string) string {
+	if a.opt.MountRoot != nil {
+		return a.opt.MountRoot(p)
+	}
+	return device.MountRoot(p)
+}
+
+// driveReady: the folder's drive is connected (a card or stick may be mounted after the service starts, or be out).
+// Nothing is started, made or mounted for a folder whose drive is away, so nothing lands on the wrong file system.
+func (a *App) driveReady(s vault.Spec) bool {
+	if s.Drive == "" {
+		return true
+	}
+	fi, err := os.Stat(s.Drive)
+	return err == nil && fi.IsDir() && a.mountRoot(s.Drive) == s.Drive
+}
+
+// watchDrives starts folders whose drive has come back.
+func (a *App) watchDrives(ctx context.Context) {
+	every := a.opt.DriveEvery
+	if every == 0 {
+		every = 10 * time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		a.mu.Lock()
+		var ready []vault.Spec
+		for id, s := range a.waiting {
+			if a.driveReady(s) {
+				ready = append(ready, s)
+				delete(a.waiting, id)
+			}
+		}
+		a.mu.Unlock()
+		for _, s := range ready {
+			a.logf("drive %s is back: starting %s", s.Drive, s.Label)
+			if err := a.startRoot(s, false); err != nil {
+				a.logf("folder %s: %v", s.Label, err)
+			}
+			a.wakeAccount(s.Account)
+			a.notify()
+		}
+	}
+}
+
+// startRoot opens a root, mounts it if it has a mount point, and starts its workers.
+func (a *App) startRoot(s vault.Spec, fresh bool) error {
+	if !a.driveReady(s) {
+		a.mu.Lock()
+		a.waiting[s.ID] = s
+		a.mu.Unlock()
+		a.logf("folder %s: waiting for its drive %s", s.Label, s.Drive)
+		return nil
+	}
+	r, err := vault.Open(s, a.env(s.Account))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	rt := &rootRT{r: r, cancel: cancel}
+	a.mu.Lock()
+	a.roots[s.ID] = rt
+	a.mu.Unlock()
+	if s.Kind != vault.KindBackup && !a.opt.NoMount {
+		a.mount(rt)
+	}
+	go r.Run(ctx)
+	if s.Kind == vault.KindBackup {
+		go r.Watch(ctx, 15*time.Minute)
+	}
+	go func() { // save the index now and then, and on the way out
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				r.Save()
+				return
+			case <-t.C:
+				r.Save()
+			}
+		}
+	}()
+	return nil
+}
+
+func (a *App) stopRoot(rt *rootRT) {
+	rt.cancel()
+	a.unmount(rt)
+	rt.r.Save()
+}
+
+func (a *App) unmount(rt *rootRT) {
+	if rt.srv == nil {
+		return
+	}
+	if rt.nsPid != 0 {
+		device.NSUnmount(a.opt.NSHelper, rt.nsPid, rt.r.Spec.MountPath)
+		rt.nsPid = 0
+	} else if err := rt.srv.Unmount(); err != nil {
+		device.Unmount(rt.r.Spec.MountPath)
+	}
+	rt.srv = nil
+}
+
+// mount serves a cloud or cloud-backed root at its mount point.
+func (a *App) mount(rt *rootRT) {
+	s := rt.r.Spec
+	if a.fuseErr != "" {
+		rt.mountErr = a.fuseErr
+		return
+	}
+	dir := s.MountPath
+	if dir == "" {
+		rt.mountErr = "no place in the browser yet"
+		return
+	}
+	if device.IsMountPoint(dir) {
+		device.Unmount(dir) // left by a crashed run
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		rt.mountErr = "can't make " + dir + ": " + err.Error()
+		return
+	}
+	// Anything MPC saved into the folder while it wasn't mounted goes into the root first.
+	if n, err := a.takeStray(rt.r, dir); err != nil {
+		rt.mountErr = err.Error()
+		return
+	} else if n > 0 {
+		rt.r.Adopt()
+		a.emit(vault.Event{Time: time.Now(), Root: s.ID, Kind: "info", Text: fmt.Sprintf("%d items saved while the cloud wasn't running were taken in", n)})
+	}
+	srv, err := rt.r.Mount(dir)
+	if err != nil {
+		rt.mountErr = "mount failed: " + err.Error()
+		a.logf("mount %s: %v", dir, err)
+		return
+	}
+	rt.srv = srv
+	rt.mountErr = ""
+	rt.hidden = false
+	if vis, ok := device.VisibleToMPC(dir); ok && !vis {
+		a.logf("mount %s is not visible in MPC's mount namespace", dir)
+		a.mountInMPC(rt)
+	}
+}
+
+// mountInMPC mounts a root inside MPC's own mount namespace (Gen2 runs MPC in one) with the helper.
+func (a *App) mountInMPC(rt *rootRT) {
+	dir := rt.r.Spec.MountPath
+	pid := device.MPCPid()
+	if a.opt.NSHelper == "" || pid == 0 {
+		rt.hidden = true
+		return
+	}
+	if _, err := os.Stat(a.opt.NSHelper); err != nil {
+		rt.hidden = true
+		return
+	}
+	if rt.srv != nil {
+		if err := rt.srv.Unmount(); err != nil {
+			device.Unmount(dir)
+		}
+		rt.srv = nil
+	}
+	fd, err := device.NSMount(a.opt.NSHelper, pid, dir)
+	if err != nil {
+		rt.mountErr = "mount in MPC's namespace failed: " + err.Error()
+		a.logf("%s", rt.mountErr)
+		return
+	}
+	srv, err := rt.r.MountFD(fd)
+	if err != nil {
+		device.NSUnmount(a.opt.NSHelper, pid, dir)
+		rt.mountErr = "serving failed: " + err.Error()
+		return
+	}
+	rt.srv, rt.nsPid, rt.hidden = srv, pid, false
+	a.logf("mounted %s inside MPC's mount namespace (pid %d)", dir, pid)
+}
+
+// watchMPC remounts folders that were mounted inside MPC's namespace when MPC restarts (its namespace goes with it).
+func (a *App) watchMPC(ctx context.Context) {
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pid := device.MPCPid()
+		if pid == 0 {
+			continue
+		}
+		a.mu.Lock()
+		var redo []*rootRT
+		for _, rt := range a.roots {
+			if (rt.nsPid != 0 && rt.nsPid != pid) || rt.hidden {
+				redo = append(redo, rt)
+			}
+		}
+		a.mu.Unlock()
+		for _, rt := range redo {
+			rt.nsPid = 0
+			rt.srv = nil
+			a.mountInMPC(rt)
+			a.notify()
+		}
+	}
+}
+
+// takeStray moves whatever is in an unmounted mount point into the root's store.
+func (a *App) takeStray(r *vault.Root, dir string) (int, error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range ents {
+		from := filepath.Join(dir, e.Name())
+		to := filepath.Join(r.FilesDir(), e.Name())
+		if _, err := os.Lstat(to); err == nil {
+			ext := path.Ext(e.Name())
+			to = filepath.Join(r.FilesDir(), fmt.Sprintf("%s (MPC %s)%s", strings.TrimSuffix(e.Name(), ext), time.Now().Format("2006-01-02 1504"), ext))
+		}
+		if err := os.Rename(from, to); err != nil {
+			return n, fmt.Errorf("can't take in %s: %v", from, err)
+		}
+		n++
+	}
+	return n, nil
+}
+
+func newID(seed string) string {
+	h := sha1.Sum([]byte(seed + time.Now().String()))
+	return hex.EncodeToString(h[:4])
+}
+
+// ---- snapshot ----
+
+type AccountView struct {
+	ID, Label, Name, Email, DriveType string
+	State, Detail                     string
+	Used, Total                       int64
+	Folders                           int
+}
+
+type RootView struct {
+	ID, Kind, Label, Account, AccountLabel string
+	RemotePath, Where, LocalPath           string
+	KeepLocal, Paused, MirrorDeletes       bool
+	FreeUpDays                             int
+	Problem                                string
+	Status                                 vault.Status
+}
+
+type SignInView struct {
+	Code, URL, State, Err, Who string
+	ExpiresIn                  time.Duration
+}
+
+type Snapshot struct {
+	Accounts      []AccountView
+	Roots         []RootView
+	SignIn        *SignInView
+	Storage       *device.Drive
+	NeedsStorage  bool
+	FreeUpDays    int
+	WebPage       bool
+	WebPort       int
+	ClientIDSet   bool
+	FUSEProblem   string
+	Busy          string
+	BusyDone      float64
+	Activity      []vault.Event
+	DeviceName    string
+	Paused        bool
+	NamespaceNote string
+}
+
+func (a *App) Snapshot() Snapshot {
+	a.mu.Lock()
+	cfg := a.cfg
+	s := Snapshot{FreeUpDays: cfg.FreeUpDays, WebPage: cfg.WebPage, WebPort: cfg.WebPort, FUSEProblem: a.fuseErr,
+		Busy: a.busy, BusyDone: a.busyDone, DeviceName: cfg.DeviceName, Paused: cfg.Paused,
+		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != ""}
+	s.Activity = append(s.Activity, a.activity...)
+	labels := map[string]string{}
+	counts := map[string]int{}
+	for _, rt := range a.roots {
+		counts[rt.r.Spec.Account]++
+	}
+	for _, ac := range a.accounts {
+		labels[ac.file.ID] = ac.file.Label
+		s.Accounts = append(s.Accounts, AccountView{ID: ac.file.ID, Label: ac.file.Label, Name: ac.file.DisplayName,
+			Email: ac.file.Email, DriveType: ac.file.DriveType, State: ac.state, Detail: ac.detail,
+			Used: ac.info.Used, Total: ac.info.Total, Folders: counts[ac.file.ID]})
+	}
+	var rts []*rootRT
+	for _, rt := range a.roots {
+		rts = append(rts, rt)
+	}
+	if a.sign != nil {
+		v := &SignInView{State: a.sign.state, Err: a.sign.err, Who: a.sign.who}
+		if a.sign.code != nil {
+			v.Code, v.URL = a.sign.code.UserCode, a.sign.code.VerificationURI
+			v.ExpiresIn = time.Until(a.sign.code.ExpiresAt)
+		}
+		s.SignIn = v
+	}
+	a.mu.Unlock()
+
+	for _, rt := range rts {
+		sp := rt.r.Spec
+		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
+			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
+			FreeUpDays: sp.FreeUpDays, Problem: rt.mountErr, Status: rt.r.Status()}
+		if rt.hidden && v.Problem == "" {
+			v.Problem = "MPC can't see this folder (it runs in its own mount namespace)"
+		}
+		switch sp.Kind {
+		case vault.KindBackup:
+			v.Where = BrowserPath(sp.LocalPath)
+		default:
+			v.Where = BrowserPath(sp.MountPath)
+		}
+		s.Roots = append(s.Roots, v)
+	}
+	a.mu.Lock()
+	for _, sp := range a.waiting {
+		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
+			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused,
+			FreeUpDays: sp.FreeUpDays, Problem: "Its drive (" + filepath.Base(sp.Drive) + ") isn't connected",
+			Status: vault.Status{State: "waiting"}}
+		if sp.Kind == vault.KindBackup {
+			v.Where = BrowserPath(sp.LocalPath)
+		} else {
+			v.Where = BrowserPath(sp.MountPath)
+		}
+		s.Roots = append(s.Roots, v)
+	}
+	a.mu.Unlock()
+	sort.Slice(s.Roots, func(i, j int) bool {
+		if s.Roots[i].Kind != s.Roots[j].Kind {
+			return s.Roots[i].Kind < s.Roots[j].Kind
+		}
+		return s.Roots[i].Label < s.Roots[j].Label
+	})
+	sort.Slice(s.Accounts, func(i, j int) bool { return s.Accounts[i].Label < s.Accounts[j].Label })
+	if cfg.StorageDrive != "" {
+		for _, d := range device.Drives() {
+			if d.Path == cfg.StorageDrive {
+				d := d
+				s.Storage = &d
+			}
+		}
+		if s.Storage == nil {
+			s.Storage = &device.Drive{Path: cfg.StorageDrive, Label: filepath.Base(cfg.StorageDrive)}
+		}
+	} else {
+		s.NeedsStorage = true
+	}
+	return s
+}
+
+// BrowserPath turns a device path into what MPC's browser shows ("MPC SSD › Cloud › OneDrive").
+func BrowserPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	for _, pre := range []string{"/media/az01-internal-sd/", "/media/az01-internal/", "/sdcard/", "/nvme/"} {
+		if strings.HasPrefix(p, pre) {
+			rest := strings.TrimPrefix(p, pre)
+			rest = strings.TrimPrefix(strings.TrimPrefix(rest, "MPC Documents/"), "Force Documents/")
+			return "Internal › " + strings.ReplaceAll(rest, "/", " › ")
+		}
+	}
+	if strings.HasPrefix(p, "/media/") {
+		return strings.ReplaceAll(strings.TrimPrefix(p, "/media/"), "/", " › ")
+	}
+	return p
+}

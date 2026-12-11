@@ -1,0 +1,755 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/ajoncas/mpc-cloud/internal/device"
+	"github.com/ajoncas/mpc-cloud/internal/msauth"
+	"github.com/ajoncas/mpc-cloud/internal/onedrive"
+	"github.com/ajoncas/mpc-cloud/internal/vault"
+)
+
+// ---- sign-in ----
+
+// StartSignIn begins a device-code sign-in for OneDrive. The code shows in Snapshot().SignIn.
+func (a *App) StartSignIn() {
+	a.CancelSignIn()
+	ctx, cancel := context.WithCancel(a.ctx)
+	st := &signIn{state: "starting", cancel: cancel}
+	a.mu.Lock()
+	a.sign = st
+	a.mu.Unlock()
+	a.notify()
+	cfg := a.authCfg()
+	go func() {
+		set := func(f func()) {
+			a.mu.Lock()
+			if a.sign == st {
+				f()
+			}
+			a.mu.Unlock()
+			a.notify()
+		}
+		fail := func(err error) {
+			msg := err.Error()
+			switch {
+			case errors.Is(err, msauth.ErrNoClient):
+				msg = "No app ID is set up yet (see SETUP.md)"
+			case errors.Is(err, msauth.ErrDeclined):
+				msg = "Sign-in was declined"
+			case errors.Is(err, msauth.ErrExpired):
+				msg = "The code expired. Try again."
+			case errors.Is(err, context.Canceled):
+				return
+			default:
+				var oe *msauth.OAuthError
+				if errors.As(err, &oe) && strings.Contains(oe.Desc, "AADSTS") {
+					msg = "Microsoft refused the sign-in: " + oe.Error()
+					if strings.Contains(oe.Desc, "AADSTS50105") || strings.Contains(oe.Desc, "AADSTS65001") || strings.Contains(oe.Desc, "AADSTS90094") {
+						msg = "Your organization needs an admin to approve this app first"
+					}
+				}
+			}
+			set(func() { st.state, st.err = "error", msg })
+		}
+		code, err := cfg.Start(ctx)
+		if err != nil {
+			fail(err)
+			return
+		}
+		set(func() { st.code, st.state = code, "waiting" })
+		tok, err := cfg.Wait(ctx, code)
+		if err != nil {
+			fail(err)
+			return
+		}
+		who, err := a.finishSignIn(ctx, tok)
+		if err != nil {
+			fail(err)
+			return
+		}
+		set(func() { st.state, st.who = "done", who })
+	}()
+}
+
+// CancelSignIn stops a sign-in in progress (and clears a finished one).
+func (a *App) CancelSignIn() {
+	a.mu.Lock()
+	if a.sign != nil {
+		a.sign.cancel()
+		a.sign = nil
+	}
+	a.mu.Unlock()
+	a.notify()
+}
+
+func (a *App) finishSignIn(ctx context.Context, tok msauth.Token) (string, error) {
+	src := msauth.NewSource(a.authCfg(), tok, nil)
+	c := onedrive.New(src)
+	if a.opt.Graph != "" {
+		c.Graph = a.opt.Graph
+	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		return "", err
+	}
+	tok2 := tok
+	a.mu.Lock()
+	// the same person again: new tokens for the account they already have
+	for _, ac := range a.accounts {
+		if ac.file.UserID == info.UserID && ac.file.Provider == "onedrive" {
+			ac.file.Token = tok2
+			f := ac.file
+			a.mu.Unlock()
+			saveJSON(a.accountFile(f.ID), f, 0o600)
+			// a fresh source, so a "sign in again" state clears
+			a.mu.Lock()
+			delete(a.accounts, f.ID)
+			a.mu.Unlock()
+			if ac.cancel != nil {
+				ac.cancel()
+			}
+			nac := a.addAccount(f)
+			nac.info = info
+			a.runAccount(nac)
+			for _, rt := range a.rootsOf(f.ID) {
+				rt.r.Wake()
+			}
+			return info.Email, nil
+		}
+	}
+	label := a.labelFor(info)
+	af := AccountFile{ID: "od-" + newID(info.UserID), Provider: "onedrive", Label: label, UserID: info.UserID,
+		DisplayName: info.DisplayName, Email: info.Email, DriveType: info.DriveType, Token: tok2}
+	a.mu.Unlock()
+	if err := saveJSON(a.accountFile(af.ID), af, 0o600); err != nil {
+		return "", err
+	}
+	ac := a.addAccount(af)
+	ac.info = info
+	a.runAccount(ac)
+	a.emit(vault.Event{Time: time.Now(), Kind: "info", Text: "Signed in to " + label + " as " + info.Email})
+	return info.Email, nil
+}
+
+// labelFor names an account the way its folder shows in the browser (a.mu held).
+func (a *App) labelFor(info cloud.AccountInfo) string {
+	label := "OneDrive"
+	if info.DriveType == "business" {
+		dom := info.Email
+		if i := strings.LastIndexByte(dom, '@'); i >= 0 {
+			dom = dom[i+1:]
+		}
+		label = "OneDrive - " + dom
+	}
+	taken := func(l string) bool {
+		for _, ac := range a.accounts {
+			if ac.file.Label == l {
+				return true
+			}
+		}
+		return false
+	}
+	if taken(label) {
+		user := info.Email
+		if i := strings.IndexByte(user, '@'); i > 0 {
+			user = user[:i]
+		}
+		label = label + " (" + user + ")"
+	}
+	for n := 2; taken(label); n++ {
+		label = fmt.Sprintf("%s %d", strings.TrimRight(label, " 0123456789"), n)
+	}
+	return safeLabel(label)
+}
+
+func safeLabel(s string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune("\"*:<>?/\\|", r) {
+			return '-'
+		}
+		return r
+	}, s)
+}
+
+// RemoveAccount signs an account out and removes its folders (cloud-backed working folders come back to the MPC first).
+func (a *App) RemoveAccount(id string) error {
+	for _, rt := range a.rootsOf(id) {
+		if err := a.RemoveRoot(rt.r.Spec.ID, true); err != nil {
+			return err
+		}
+	}
+	a.mu.Lock()
+	var waiting []string
+	for wid, s := range a.waiting {
+		if s.Account == id {
+			waiting = append(waiting, wid)
+		}
+	}
+	a.mu.Unlock()
+	for _, wid := range waiting {
+		if err := a.RemoveRoot(wid, true); err != nil {
+			return err
+		}
+	}
+	a.mu.Lock()
+	ac := a.accounts[id]
+	delete(a.accounts, id)
+	a.mu.Unlock()
+	if ac != nil && ac.cancel != nil {
+		ac.cancel()
+	}
+	os.Remove(a.accountFile(id))
+	a.notify()
+	return nil
+}
+
+// ---- storage ----
+
+// Drives lists where cloud files can live.
+func (a *App) Drives() []device.Drive {
+	var out []device.Drive
+	for _, d := range device.Drives() {
+		if !d.ReadOnly {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// SetStorageDrive picks the drive for downloaded cloud files and the Cloud folder. Only before any cloud folder exists.
+func (a *App) SetStorageDrive(p string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, s := range a.cfg.Roots {
+		if s.Kind == vault.KindCloud {
+			return errors.New("remove the cloud folders first: their files live on the current drive")
+		}
+	}
+	a.cfg.StorageDrive = p
+	err := a.saveConfig()
+	go a.notify()
+	return err
+}
+
+// cloudDir is where cloud folders appear in the browser (a.mu held).
+func (a *App) cloudDir() (string, error) {
+	if a.cfg.StorageDrive == "" {
+		return "", errors.New("choose a drive for cloud files first")
+	}
+	for _, d := range device.Drives() {
+		if d.Path == a.cfg.StorageDrive {
+			return filepath.Join(device.DocumentsDir(d), "Cloud"), nil
+		}
+	}
+	if fi, err := os.Stat(a.cfg.StorageDrive); err == nil && fi.IsDir() {
+		return filepath.Join(a.cfg.StorageDrive, "Cloud"), nil
+	}
+	return "", errors.New("the drive for cloud files isn't connected")
+}
+
+func (a *App) storeDir(onDrive, id string) string {
+	return filepath.Join(onDrive, ".mpc-cloud", "roots", id)
+}
+
+// ---- browsing ----
+
+// RemoteFolder is a folder in a cloud drive.
+type RemoteFolder struct {
+	Name  string
+	Path  string
+	Files int // files directly inside (where known)
+}
+
+// ListRemoteFolders lists the folders in a cloud folder (for "Add a cloud folder").
+func (a *App) ListRemoteFolders(ctx context.Context, acct, p string) ([]RemoteFolder, int, error) {
+	prov, err := a.provider(acct)()
+	if err != nil {
+		return nil, 0, err
+	}
+	it, err := prov.ItemByPath(ctx, p)
+	if err != nil {
+		return nil, 0, err
+	}
+	kids, err := prov.Children(ctx, it.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var out []RemoteFolder
+	files := 0
+	for _, k := range kids {
+		if k.Folder {
+			out = append(out, RemoteFolder{Name: k.Name, Path: strings.TrimRight(p, "/") + "/" + k.Name})
+		} else {
+			files++
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, files, nil
+}
+
+// LocalFolder is a folder on the MPC.
+type LocalFolder struct {
+	Name, Path string
+	Synced     bool // already a synced folder (or inside one)
+}
+
+// ListLocalFolders lists the folders in p ("" = the drives).
+func (a *App) ListLocalFolders(p string) ([]LocalFolder, error) {
+	var out []LocalFolder
+	if p == "" {
+		for _, d := range a.Drives() {
+			out = append(out, LocalFolder{Name: d.Label, Path: device.DocumentsDir(d)})
+		}
+		return out, nil
+	}
+	ents, err := os.ReadDir(p)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	cloudDir, _ := a.cloudDir()
+	roots := append([]vault.Spec(nil), a.cfg.Roots...)
+	a.mu.Unlock()
+	for _, e := range ents {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		full := filepath.Join(p, e.Name())
+		if full == cloudDir {
+			continue
+		}
+		lf := LocalFolder{Name: e.Name(), Path: full}
+		for _, s := range roots {
+			lp := s.LocalPath
+			if lp != "" && (full == lp || strings.HasPrefix(full, lp+"/")) {
+				lf.Synced = true
+			}
+		}
+		out = append(out, lf)
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+// ---- adding and removing folders ----
+
+func (a *App) addSpec(s vault.Spec) error {
+	a.mu.Lock()
+	a.cfg.Roots = append(a.cfg.Roots, s)
+	err := a.saveConfig()
+	a.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := a.startRoot(s, true); err != nil {
+		return err
+	}
+	a.wakeAccount(s.Account)
+	a.notify()
+	return nil
+}
+
+func (a *App) wakeAccount(id string) {
+	a.mu.Lock()
+	ac := a.accounts[id]
+	a.mu.Unlock()
+	if ac != nil {
+		select {
+		case ac.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// AddCloudFolder shows a cloud folder in the browser.
+func (a *App) AddCloudFolder(acct, remotePath string, keepLocal bool) error {
+	a.mu.Lock()
+	ac := a.accounts[acct]
+	dir, err := a.cloudDir()
+	drive := a.cfg.StorageDrive
+	for _, s := range a.cfg.Roots {
+		if s.Account == acct && s.Kind == vault.KindCloud && strings.EqualFold(s.RemotePath, remotePath) {
+			a.mu.Unlock()
+			return errors.New("that folder is already in the browser")
+		}
+	}
+	a.mu.Unlock()
+	if ac == nil {
+		return errors.New("no such account")
+	}
+	if err != nil {
+		return err
+	}
+	name := filepath.Base(remotePath)
+	if remotePath == "/" || remotePath == "" {
+		name, remotePath = "My files", "/"
+	}
+	mp := filepath.Join(dir, ac.file.Label, name)
+	a.mu.Lock()
+	for _, s := range a.cfg.Roots {
+		if s.MountPath == mp {
+			mp = mp + " 2"
+		}
+	}
+	a.mu.Unlock()
+	id := "c-" + newID(remotePath)
+	return a.addSpec(vault.Spec{ID: id, Kind: vault.KindCloud, Account: acct, Label: name, RemotePath: remotePath,
+		MountPath: mp, StoreDir: a.storeDir(drive, id), KeepLocal: keepLocal, FreeUpDays: -1, Drive: a.mountRoot(drive)})
+}
+
+// AddWorkingFolder keeps an MPC folder in the cloud: as a backup (mode backup) or converted to a cloud-backed folder
+// that frees up space (mode cloudbacked).
+func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
+	local = filepath.Clean(local)
+	fi, err := os.Stat(local)
+	if err != nil || !fi.IsDir() {
+		return errors.New("that folder isn't there")
+	}
+	mr := a.mountRoot(local)
+	if kind == vault.KindCloudBacked {
+		base := filepath.Base(local)
+		if mr == local || (filepath.Dir(local) == mr && (base == "MPC Documents" || base == "Force Documents")) {
+			return errors.New("pick a folder inside the drive, not the whole drive")
+		}
+	}
+	a.mu.Lock()
+	ac := a.accounts[acct]
+	cloudDir, _ := a.cloudDir()
+	for _, s := range a.cfg.Roots {
+		for _, p := range []string{s.LocalPath, s.MountPath} {
+			if p == "" {
+				continue
+			}
+			if local == p || strings.HasPrefix(local, p+"/") || strings.HasPrefix(p, local+"/") {
+				a.mu.Unlock()
+				return errors.New("that folder overlaps one that is already synced")
+			}
+		}
+	}
+	devName := a.cfg.DeviceName
+	a.mu.Unlock()
+	if ac == nil {
+		return errors.New("no such account")
+	}
+	if cloudDir != "" && (local == cloudDir || strings.HasPrefix(local, cloudDir+"/")) {
+		return errors.New("that's inside the Cloud folder")
+	}
+	name := filepath.Base(local)
+	remote := "/MPC Cloud/" + devName + "/" + name
+	a.mu.Lock()
+	for taken := true; taken; {
+		taken = false
+		for _, s := range a.cfg.Roots {
+			if s.Account == acct && strings.EqualFold(s.RemotePath, remote) {
+				taken = true
+				remote = "/MPC Cloud/" + devName + "/" + name + " (" + filepath.Base(mr) + ")"
+				if strings.EqualFold(s.RemotePath, remote) {
+					remote += " " + newID(local)
+				}
+			}
+		}
+	}
+	a.mu.Unlock()
+	id := "w-" + newID(local)
+	switch kind {
+	case vault.KindBackup:
+		store := a.storeDir(mr, id)
+		return a.addSpec(vault.Spec{ID: id, Kind: vault.KindBackup, Account: acct, Label: name, RemotePath: remote,
+			LocalPath: local, StoreDir: store, FreeUpDays: 0, Drive: mr})
+	case vault.KindCloudBacked:
+		return a.convert(id, acct, name, remote, local, mr)
+	}
+	return errors.New("unknown kind")
+}
+
+func (a *App) setBusy(text string, done float64) {
+	a.mu.Lock()
+	a.busy, a.busyDone = text, done
+	a.mu.Unlock()
+	a.notify()
+}
+
+// convert turns a working folder into a cloud-backed one: its contents move to a store on the same drive (a rename,
+// nothing is copied) and the folder is served from there.
+func (a *App) convert(id, acct, name, remote, local, mountRoot string) error {
+	if a.fuseErr != "" && !a.opt.NoMount {
+		return errors.New(a.fuseErr)
+	}
+	store := a.storeDir(mountRoot, id)
+	spec := vault.Spec{ID: id, Kind: vault.KindCloudBacked, Account: acct, Label: name, RemotePath: remote,
+		MountPath: local, LocalPath: local, StoreDir: store, FreeUpDays: -1, Drive: mountRoot}
+	a.setBusy("Moving "+name+" into the cloud folder", 0)
+	defer a.setBusy("", 0)
+	files := filepath.Join(store, "files")
+	if err := os.MkdirAll(filepath.Dir(files), 0o755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(files); err == nil {
+		return errors.New("a store for this folder already exists: " + files)
+	}
+	if err := os.Rename(local, files); err != nil {
+		return fmt.Errorf("couldn't move the folder (is a project from it open?): %w", err)
+	}
+	if err := os.Mkdir(local, 0o755); err != nil {
+		os.Rename(files, local)
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.Roots = append(a.cfg.Roots, spec)
+	err := a.saveConfig()
+	a.mu.Unlock()
+	if err != nil {
+		os.Remove(local)
+		os.Rename(files, local)
+		return err
+	}
+	if err := a.startRoot(spec, true); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	rt := a.roots[id]
+	a.mu.Unlock()
+	rt.r.Adopt()
+	rt.r.Save()
+	a.wakeAccount(acct)
+	a.emit(vault.Event{Time: time.Now(), Root: id, Kind: "info", Text: name + " is now cloud-backed; uploading its files"})
+	return nil
+}
+
+// RemoveRoot stops syncing a folder. A cloud-backed folder is brought back to a plain folder on the MPC first, with
+// every file downloaded. force removes a cloud folder even with changes not uploaded yet (they are lost).
+func (a *App) RemoveRoot(id string, force bool) error {
+	a.mu.Lock()
+	rt := a.roots[id]
+	ws, waiting := a.waiting[id]
+	a.mu.Unlock()
+	if rt == nil && waiting {
+		if ws.Kind == vault.KindCloudBacked {
+			return errors.New("connect its drive first: its files have to come back to it")
+		}
+		a.mu.Lock()
+		delete(a.waiting, id)
+		a.removeSpecLocked(id)
+		err := a.saveConfig()
+		a.mu.Unlock()
+		a.notify()
+		return err
+	}
+	if rt == nil {
+		return errors.New("no such folder")
+	}
+	s := rt.r.Spec
+	ctx := a.ctx
+	st := rt.r.Status()
+	if s.Kind == vault.KindCloud && st.Pending > 0 && !force {
+		pctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		rt.r.Push(pctx)
+		cancel()
+		if rt.r.Status().Pending > 0 {
+			return fmt.Errorf("%d changes aren't in the cloud yet", rt.r.Status().Pending)
+		}
+	}
+	if s.Kind == vault.KindCloudBacked {
+		if err := a.bringBack(ctx, rt); err != nil {
+			return err
+		}
+	} else {
+		a.stopRoot(rt)
+		if s.MountPath != "" {
+			os.Remove(s.MountPath) // empty once unmounted
+			os.Remove(filepath.Dir(s.MountPath))
+		}
+		os.RemoveAll(s.StoreDir)
+	}
+	a.mu.Lock()
+	delete(a.roots, id)
+	a.removeSpecLocked(id)
+	err := a.saveConfig()
+	a.mu.Unlock()
+	a.notify()
+	return err
+}
+
+func (a *App) removeSpecLocked(id string) {
+	for i, x := range a.cfg.Roots {
+		if x.ID == id {
+			a.cfg.Roots = append(a.cfg.Roots[:i], a.cfg.Roots[i+1:]...)
+			return
+		}
+	}
+}
+
+// bringBack downloads everything of a cloud-backed folder and puts it back as a plain folder.
+func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
+	s := rt.r.Spec
+	paths := rt.r.CloudOnlyPaths()
+	for i, p := range paths {
+		a.setBusy(fmt.Sprintf("Bringing %s back to the MPC: %d of %d", s.Label, i+1, len(paths)), float64(i)/float64(len(paths)))
+		if err := rt.r.Fetch(ctx, p); err != nil {
+			a.setBusy("", 0)
+			return fmt.Errorf("couldn't download %s, so %s stays cloud-backed: %w", p, s.Label, err)
+		}
+	}
+	a.setBusy("Putting "+s.Label+" back", 1)
+	defer a.setBusy("", 0)
+	pctx, cancel := context.WithTimeout(ctx, time.Minute)
+	rt.r.Push(pctx) // a last upload of recent changes; everything is on the MPC either way
+	cancel()
+	a.stopRoot(rt)
+	if s.MountPath != "" {
+		if _, err := a.takeStray(rt.r, s.MountPath); err != nil {
+			return err
+		}
+		if err := os.Remove(s.MountPath); err != nil {
+			return fmt.Errorf("couldn't clear %s: %w", s.MountPath, err)
+		}
+	}
+	if err := os.Rename(rt.r.FilesDir(), s.LocalPath); err != nil {
+		return fmt.Errorf("couldn't put %s back: %w (its files are in %s)", s.Label, err, rt.r.FilesDir())
+	}
+	os.RemoveAll(s.StoreDir)
+	a.emit(vault.Event{Time: time.Now(), Kind: "info", Text: s.Label + " is a plain folder on the MPC again"})
+	return nil
+}
+
+// RestoreAll brings every cloud-backed folder back and unmounts the rest (before an uninstall).
+func (a *App) RestoreAll() error {
+	a.mu.Lock()
+	var ids []string
+	for id, rt := range a.roots {
+		if rt.r.Spec.Kind == vault.KindCloudBacked {
+			ids = append(ids, id)
+		}
+	}
+	a.mu.Unlock()
+	for _, id := range ids {
+		if err := a.RemoveRoot(id, false); err != nil {
+			return err
+		}
+	}
+	a.Stop()
+	return nil
+}
+
+// ---- options ----
+
+func (a *App) updateSpec(id string, f func(*vault.Spec)) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	rt := a.roots[id]
+	if rt == nil {
+		return errors.New("no such folder")
+	}
+	for i := range a.cfg.Roots {
+		if a.cfg.Roots[i].ID == id {
+			f(&a.cfg.Roots[i])
+			f(&rt.r.Spec)
+		}
+	}
+	go a.notify()
+	return a.saveConfig()
+}
+
+// SetKeepLocal keeps every file of a folder on the MPC (and downloads the rest), or lets them be freed up again.
+func (a *App) SetKeepLocal(id string, on bool) error {
+	err := a.updateSpec(id, func(s *vault.Spec) { s.KeepLocal = on })
+	a.wakeRoot(id)
+	return err
+}
+
+// SetRootFreeUpDays sets a folder's free-up period (-1 = the default, 0 = never).
+func (a *App) SetRootFreeUpDays(id string, days int) error {
+	return a.updateSpec(id, func(s *vault.Spec) { s.FreeUpDays = days })
+}
+
+// SetRootPaused pauses or resumes a folder's syncing.
+func (a *App) SetRootPaused(id string, on bool) error {
+	err := a.updateSpec(id, func(s *vault.Spec) { s.Paused = on })
+	a.wakeRoot(id)
+	return err
+}
+
+// SetMirrorDeletes makes a backup folder delete cloud copies of files deleted on the MPC.
+func (a *App) SetMirrorDeletes(id string, on bool) error {
+	return a.updateSpec(id, func(s *vault.Spec) { s.MirrorDeletes = on })
+}
+
+func (a *App) wakeRoot(id string) {
+	a.mu.Lock()
+	rt := a.roots[id]
+	a.mu.Unlock()
+	if rt != nil {
+		rt.r.Wake()
+	}
+}
+
+// SyncNow checks the cloud and pushes changes now (one folder, or all with id "").
+func (a *App) SyncNow(id string) {
+	a.mu.Lock()
+	var rts []*rootRT
+	for rid, rt := range a.roots {
+		if id == "" || rid == id {
+			rts = append(rts, rt)
+		}
+	}
+	a.mu.Unlock()
+	for _, rt := range rts {
+		if rt.r.Spec.Kind == vault.KindBackup {
+			rt.r.Scan()
+		}
+		rt.r.Wake()
+		a.wakeAccount(rt.r.Spec.Account)
+	}
+}
+
+// FreeUpNow removes every local copy of a folder that is safely in the cloud.
+func (a *App) FreeUpNow(id string) int64 {
+	a.mu.Lock()
+	rt := a.roots[id]
+	a.mu.Unlock()
+	if rt == nil {
+		return 0
+	}
+	return rt.r.FreeUp(true)
+}
+
+// SetFreeUpDays sets the default free-up period.
+func (a *App) SetFreeUpDays(days int) error {
+	a.mu.Lock()
+	a.cfg.FreeUpDays = days
+	err := a.saveConfig()
+	a.mu.Unlock()
+	a.notify()
+	return err
+}
+
+// SetWebPage turns the phone page on or off (it takes effect at the daemon's next start, or at once via the
+// callback the web server registers).
+func (a *App) SetWebPage(on bool) error {
+	a.mu.Lock()
+	a.cfg.WebPage = on
+	err := a.saveConfig()
+	cb := a.onWeb
+	a.mu.Unlock()
+	if cb != nil {
+		cb(on)
+	}
+	a.notify()
+	return err
+}
+
+// OnWebPage registers what to do when the phone page setting changes.
+func (a *App) OnWebPage(f func(bool)) {
+	a.mu.Lock()
+	a.onWeb = f
+	a.mu.Unlock()
+}

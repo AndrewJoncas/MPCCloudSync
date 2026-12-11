@@ -1,0 +1,1232 @@
+// Package vault keeps one synced folder ("root"): an index of what is in the cloud and on the MPC, the local copies,
+// and the work that brings them together. Three kinds:
+//
+//   - cloud: a cloud folder shown in the MPC's browser through FUSE. Files are listed from the index and downloaded
+//     the first time they are opened; anything saved there is uploaded; unused files are freed up after N days.
+//   - cloudbacked: a working folder of the MPC's (Projects, say) converted to the same thing. Its files move to a
+//     store on the same drive and the folder is served through FUSE at the same place, so nothing changes for MPC,
+//     but files not opened for N days are freed up once they are safely in the cloud.
+//   - backup: a plain folder that stays as it is and is copied up as it changes (one way).
+//
+// Conflicts keep both: when a file changed on the MPC and in the cloud since they last matched, the MPC's version is
+// kept as "name (MPC conflict <date>).ext" next to the cloud's.
+package vault
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/ajoncas/mpc-cloud/internal/onedrive"
+	"github.com/ajoncas/mpc-cloud/internal/qxhash"
+)
+
+type Kind string
+
+const (
+	KindCloud       Kind = "cloud"
+	KindCloudBacked Kind = "cloudbacked"
+	KindBackup      Kind = "backup"
+)
+
+// Spec is a root's saved settings.
+type Spec struct {
+	ID            string `json:"id"`
+	Kind          Kind   `json:"kind"`
+	Account       string `json:"account"`
+	Label         string `json:"label"`
+	RemotePath    string `json:"remote_path"`
+	MountPath     string `json:"mount_path,omitempty"` // cloud, cloudbacked: where MPC sees it
+	LocalPath     string `json:"local_path,omitempty"` // backup: the folder; cloudbacked: the original folder (= MountPath)
+	StoreDir      string `json:"store_dir"`            // index and (cloud, cloudbacked) the local copies
+	Drive         string `json:"drive,omitempty"`      // the drive (mount point) all of the above is on: started only while it is there
+	KeepLocal     bool   `json:"keep_local,omitempty"` // never free up
+	FreeUpDays    int    `json:"free_up_days"`         // 0 = never, -1 = the global default
+	MirrorDeletes bool   `json:"mirror_deletes,omitempty"`
+	Paused        bool   `json:"paused,omitempty"`
+}
+
+// Event is something worth showing in the activity list.
+type Event struct {
+	Time  time.Time
+	Root  string
+	Kind  string // "download", "upload", "conflict", "error", "freed", "info"
+	Path  string
+	Text  string
+	Bytes int64
+}
+
+// Progress is a transfer in flight.
+type Progress struct {
+	Path        string
+	Done, Total int64
+	Up          bool
+}
+
+// Status is a root's state for the UI.
+type Status struct {
+	State                 string // "ok", "listing", "syncing", "offline", "signin", "paused", "error", "starting"
+	Detail                string
+	Files, Folders        int
+	LocalFiles, CloudOnly int
+	LocalBytes, AllBytes  int64
+	Pending               int // uploads and other changes waiting
+	Problems              int // files that can't be uploaded (names)
+	Transfers             []Progress
+	LastSync              time.Time
+}
+
+// Env is what a root needs from the app.
+type Env struct {
+	Provider    func() (cloud.Provider, error)
+	Emit        func(Event)
+	FreeUpDays  func() int // the global default
+	Now         func() time.Time
+	QuietPeriod time.Duration // a file must be untouched this long before it is uploaded
+}
+
+// Root is one synced folder at run time.
+type Root struct {
+	Spec Spec
+	env  Env
+
+	mu        sync.Mutex
+	relistMu  sync.Mutex
+	ix        *index
+	files     string // where local copies live (backup: the folder itself)
+	open      map[*Entry]int
+	writers   map[*Entry]int
+	lastWrite map[*Entry]time.Time
+	fetching  map[*Entry]*fetchOp
+	transfers map[string]*Progress
+	state     string
+	detail    string
+	lastSync  time.Time
+	dirtyIx   bool
+	ready     bool
+	wake      chan struct{}
+	saveTimer *time.Timer
+	conflictN int
+}
+
+func (r *Root) now() time.Time {
+	if r.env.Now != nil {
+		return r.env.Now()
+	}
+	return time.Now()
+}
+
+func (r *Root) emit(kind, p, text string, n int64) {
+	if r.env.Emit != nil {
+		r.env.Emit(Event{Time: r.now(), Root: r.Spec.ID, Kind: kind, Path: p, Text: text, Bytes: n})
+	}
+}
+
+// Open loads a root's index.
+func Open(spec Spec, env Env) (*Root, error) {
+	if env.QuietPeriod == 0 {
+		env.QuietPeriod = 3 * time.Second
+	}
+	ix, err := loadIndex(filepath.Join(spec.StoreDir, "index.json"))
+	if err != nil {
+		return nil, fmt.Errorf("index of %s: %w", spec.Label, err)
+	}
+	files := filepath.Join(spec.StoreDir, "files")
+	if spec.Kind == KindBackup {
+		files = spec.LocalPath
+	}
+	r := &Root{Spec: spec, env: env, ix: ix, files: files, open: map[*Entry]int{}, writers: map[*Entry]int{},
+		lastWrite: map[*Entry]time.Time{}, fetching: map[*Entry]*fetchOp{}, transfers: map[string]*Progress{},
+		state: "starting", wake: make(chan struct{}, 1)}
+	if spec.Kind != KindBackup {
+		if err := os.MkdirAll(files, 0o755); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// FilesDir is where the local copies are.
+func (r *Root) FilesDir() string { return r.files }
+
+func (r *Root) local(p string) string { return filepath.Join(r.files, filepath.FromSlash(p)) }
+
+// Wake asks the worker to look for work now.
+func (r *Root) Wake() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// markDirty schedules an index save (r.mu held).
+func (r *Root) markDirty() {
+	r.dirtyIx = true
+	if r.saveTimer == nil {
+		r.saveTimer = time.AfterFunc(2*time.Second, func() { r.Save() })
+	}
+}
+
+// Save writes the index now.
+func (r *Root) Save() error {
+	r.mu.Lock()
+	r.saveTimer = nil
+	if !r.dirtyIx {
+		r.mu.Unlock()
+		return nil
+	}
+	r.dirtyIx = false
+	b, err := marshalIndex(r.ix)
+	r.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(r.Spec.StoreDir, "index.json"), b, 0o600)
+}
+
+func (r *Root) setState(state, detail string) {
+	r.mu.Lock()
+	r.state, r.detail = state, detail
+	r.mu.Unlock()
+}
+
+// Status summarises the root.
+func (r *Root) Status() Status {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := Status{State: r.state, Detail: r.detail, LastSync: r.lastSync}
+	if r.Spec.Paused {
+		st.State = "paused"
+	}
+	for p, e := range r.ix.Entries {
+		if p == "" {
+			continue
+		}
+		if e.Dir {
+			st.Folders++
+			if e.RID == "" || e.Moved {
+				st.Pending++
+			}
+			continue
+		}
+		st.Files++
+		st.AllBytes += e.Size
+		if e.Local {
+			st.LocalFiles++
+			st.LocalBytes += e.Size
+		} else {
+			st.CloudOnly++
+		}
+		if e.Err != "" {
+			st.Problems++
+		} else if e.Dirty || e.Moved {
+			st.Pending++
+		}
+	}
+	st.Pending += len(r.ix.Tomb)
+	for _, t := range r.transfers {
+		st.Transfers = append(st.Transfers, *t)
+	}
+	sort.Slice(st.Transfers, func(i, j int) bool { return st.Transfers[i].Path < st.Transfers[j].Path })
+	if st.State == "ok" && st.Pending > 0 {
+		st.State = "syncing"
+	}
+	return st
+}
+
+// ---- remote side ----
+
+func (r *Root) provider() (cloud.Provider, error) {
+	if r.env.Provider == nil {
+		return nil, cloud.ErrAuth
+	}
+	return r.env.Provider()
+}
+
+// ensureRemoteRoot finds or creates the root's cloud folder.
+func (r *Root) ensureRemoteRoot(ctx context.Context, p cloud.Provider) (string, error) {
+	r.mu.Lock()
+	rid := r.ix.RootRID
+	r.mu.Unlock()
+	if rid != "" {
+		if it, err := p.Item(ctx, rid); err == nil && it.Folder && !it.Deleted {
+			return rid, nil
+		} else if err != nil && !errors.Is(err, cloud.ErrNotFound) {
+			return "", err
+		}
+	}
+	cur, err := p.RootItem(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, seg := range strings.Split(strings.Trim(r.Spec.RemotePath, "/"), "/") {
+		if seg == "" {
+			continue
+		}
+		kids, err := p.Children(ctx, cur.ID)
+		if err != nil {
+			return "", err
+		}
+		var found *cloud.Item
+		for i := range kids {
+			if strings.EqualFold(kids[i].Name, seg) && kids[i].Folder {
+				found = &kids[i]
+				break
+			}
+		}
+		if found == nil {
+			it, err := p.Mkdir(ctx, cur.ID, seg)
+			if errors.Is(err, cloud.ErrConflict) { // made by someone else just now
+				it, err = findChild(ctx, p, cur.ID, seg)
+			}
+			if err != nil {
+				return "", err
+			}
+			if !it.Folder {
+				return "", fmt.Errorf("%q in the cloud is a file, not a folder", seg)
+			}
+			found = &it
+		}
+		cur = *found
+	}
+	r.mu.Lock()
+	if r.ix.RootRID != cur.ID {
+		r.ix.setRID("", cur.ID)
+		r.markDirty()
+	}
+	r.mu.Unlock()
+	return cur.ID, nil
+}
+
+// Relist walks the cloud folder and merges it with the index: at start (when the index is new) and when the change
+// feed was reset.
+func (r *Root) Relist(ctx context.Context) error {
+	r.relistMu.Lock() // the worker and the account's feed may both ask; one walk at a time
+	defer r.relistMu.Unlock()
+	p, err := r.provider()
+	if err != nil {
+		return err
+	}
+	r.setState("listing", "Reading the cloud folder")
+	rid, err := r.ensureRemoteRoot(ctx, p)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{rid: true}
+	var walk func(dirRID string) error
+	walk = func(dirRID string) error {
+		kids, err := p.Children(ctx, dirRID)
+		if err != nil {
+			return err
+		}
+		r.mu.Lock()
+		for _, it := range kids {
+			it.ParentID = dirRID
+			seen[it.ID] = true
+			r.applyLocked(it, true)
+		}
+		r.mu.Unlock()
+		for _, it := range kids {
+			if it.Folder {
+				if err := walk(it.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(rid); err != nil {
+		return err
+	}
+	// Whatever the index has a remote id for and the walk didn't see is gone from the cloud.
+	r.mu.Lock()
+	var gone []string
+	for p, e := range r.ix.Entries {
+		if p != "" && e.RID != "" && !seen[e.RID] {
+			gone = append(gone, p)
+		}
+	}
+	sort.Strings(gone)
+	for _, p := range gone {
+		if e := r.ix.get(p); e != nil {
+			r.remoteGoneLocked(p)
+		}
+	}
+	r.ready = true
+	r.lastSync = r.now()
+	r.state, r.detail = "ok", ""
+	r.markDirty()
+	r.mu.Unlock()
+	r.Wake()
+	return nil
+}
+
+// Ready reports whether the root has been listed at least once.
+func (r *Root) Ready() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ready || len(r.ix.Entries) > 1 && r.ix.RootRID != ""
+}
+
+// MarkReady is used when a saved index exists: the change feed keeps it current from here on.
+func (r *Root) MarkReady() {
+	r.mu.Lock()
+	r.ready = true
+	if r.state == "starting" {
+		r.state = "ok"
+	}
+	r.mu.Unlock()
+}
+
+// RemoteRootID is the cloud folder's id ("" until known).
+func (r *Root) RemoteRootID() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ix.RootRID
+}
+
+// Owns reports whether a changed item may concern this root: its id or its parent's is known here.
+func (r *Root) Owns(it cloud.Item) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ix.RootRID == "" {
+		return false
+	}
+	if _, ok := r.ix.pathOfRID(it.ID); ok {
+		return true
+	}
+	if pp, ok := r.ix.pathOfRID(it.ParentID); ok {
+		e := r.ix.get(pp)
+		return e != nil && e.Dir
+	}
+	return false
+}
+
+// ApplyChanges takes items from the account's change feed (already filtered by Owns, in feed order).
+func (r *Root) ApplyChanges(items []cloud.Item) {
+	r.mu.Lock()
+	for _, it := range items {
+		r.applyLocked(it, false)
+	}
+	r.lastSync = r.now()
+	r.markDirty()
+	r.mu.Unlock()
+	r.Wake()
+}
+
+// applyLocked merges one cloud item into the index.
+func (r *Root) applyLocked(it cloud.Item, listing bool) {
+	if it.ID == r.ix.RootRID {
+		if it.Deleted {
+			r.state, r.detail = "error", "The cloud folder was deleted"
+		}
+		return
+	}
+	oldPath, known := r.ix.pathOfRID(it.ID)
+	parentPath, parentKnown := r.ix.pathOfRID(it.ParentID)
+	if it.Deleted || (known && !parentKnown && it.ParentID != "") {
+		// deleted, or moved out of this root
+		if known {
+			r.remoteGoneLocked(oldPath)
+		}
+		return
+	}
+	if !parentKnown {
+		return
+	}
+	if pe := r.ix.get(parentPath); pe == nil || !pe.Dir {
+		return
+	}
+	newPath := join(parentPath, it.Name)
+	if r.Spec.Kind == KindBackup {
+		r.applyBackupLocked(it, known, oldPath, newPath)
+		return
+	}
+	if !known {
+		if e := r.ix.get(newPath); e != nil {
+			r.meetLocked(newPath, e, it)
+			return
+		}
+		r.ix.put(newPath, r.entryFor(it))
+		if it.Folder {
+			r.emit("info", newPath, "New folder in the cloud", 0)
+		} else if !listing {
+			r.emit("info", newPath, "New in the cloud", it.Size)
+		}
+		return
+	}
+	e := r.ix.get(oldPath)
+	if oldPath != newPath && !e.Moved {
+		if other := r.ix.get(newPath); other != nil {
+			// something local is where the cloud moved this to: keep the local one under a conflict name
+			r.conflictMoveLocked(newPath, other)
+		}
+		r.renameLocalLocked(oldPath, newPath)
+		r.ix.move(oldPath, newPath)
+		e = r.ix.get(newPath)
+	}
+	if e.Dir {
+		e.ETag = it.ETag
+		return
+	}
+	if sameContent(e, it) {
+		e.ETag, e.MTime = it.ETag, it.ModTime
+		if !e.Dirty {
+			e.Size = it.Size
+		}
+		return
+	}
+	if e.Dirty {
+		// changed on both sides: keep the MPC's version under a conflict name, take the cloud's at the path
+		p := r.ix.pathOfRIDMust(it.ID)
+		r.splitConflictLocked(p, e)
+		e = r.ix.get(p)
+	}
+	e.ETag, e.Hash, e.Size, e.MTime = it.ETag, it.Hash, it.Size, it.ModTime
+	if e.Local {
+		if r.open[e] > 0 {
+			e.Stale = true
+		} else {
+			os.Remove(r.local(r.ix.pathOfRIDMust(it.ID)))
+			e.Local = false
+		}
+	}
+	r.emit("info", r.ix.pathOfRIDMust(it.ID), "Changed in the cloud", it.Size)
+}
+
+func (ix *index) pathOfRIDMust(rid string) string {
+	p, _ := ix.pathOfRID(rid)
+	return p
+}
+
+func sameContent(e *Entry, it cloud.Item) bool {
+	if it.Folder {
+		return true
+	}
+	if e.Hash != "" && it.Hash != "" {
+		return e.Hash == it.Hash
+	}
+	return e.ETag == it.ETag || (e.Size == it.Size && e.MTime.Equal(it.ModTime))
+}
+
+func (r *Root) entryFor(it cloud.Item) *Entry {
+	return &Entry{Dir: it.Folder, RID: it.ID, ETag: it.ETag, Hash: it.Hash, Size: it.Size, MTime: it.ModTime}
+}
+
+// meetLocked: a cloud item arrived at a path the index already has without that id (a file made on the MPC too).
+func (r *Root) meetLocked(p string, e *Entry, it cloud.Item) {
+	if e.RID != "" {
+		// the index has another cloud item here: the cloud replaced it (its delete may come later)
+		if e.Dirty && !e.Dir {
+			r.splitConflictLocked(p, e)
+			r.ix.put(p, r.entryFor(it))
+			return
+		}
+		if e.Local && !e.Dir {
+			os.Remove(r.local(p))
+		}
+		if e.Dir && it.Folder {
+			r.ix.setRID(p, it.ID)
+			e.ETag = it.ETag
+			return
+		}
+		if e.Dir != it.Folder {
+			r.ix.del(p)
+			r.ix.put(p, r.entryFor(it))
+			return
+		}
+		r.ix.setRID(p, it.ID)
+		e.ETag, e.Hash, e.Size, e.MTime, e.Local, e.Stale = it.ETag, it.Hash, it.Size, it.ModTime, false, false
+		return
+	}
+	if e.Dir && it.Folder {
+		r.ix.setRID(p, it.ID)
+		e.ETag = it.ETag
+		return
+	}
+	if !e.Dir && !it.Folder && e.Local && it.Hash != "" && r.localHash(p) == it.Hash {
+		r.ix.setRID(p, it.ID)
+		e.ETag, e.Hash, e.Size, e.MTime, e.Dirty = it.ETag, it.Hash, it.Size, it.ModTime, false
+		r.noteLocalStat(p, e)
+		return
+	}
+	// different things with the same name: the MPC's goes to a conflict name, the cloud's takes the path
+	if e.Dir {
+		r.conflictMoveLocked(p, e)
+	} else {
+		r.splitConflictLocked(p, e)
+	}
+	r.ix.put(p, r.entryFor(it))
+}
+
+// remoteGoneLocked: the cloud item at p was deleted (or moved out of the root).
+func (r *Root) remoteGoneLocked(p string) {
+	e := r.ix.get(p)
+	if e == nil {
+		return
+	}
+	if r.Spec.Kind == KindBackup {
+		// the MPC's copy is the original: upload it again
+		r.forgetRemoteLocked(p)
+		return
+	}
+	if e.Dir {
+		for _, name := range r.ix.children(p) {
+			r.remoteGoneLocked(join(p, name))
+		}
+		if len(r.ix.children(p)) == 0 {
+			os.Remove(r.local(p))
+			r.ix.del(p)
+		} else {
+			r.ix.setRID(p, "") // something under it is still the MPC's: the folder is made again
+			e.Moved = false
+		}
+		return
+	}
+	if e.Dirty {
+		r.ix.setRID(p, "")
+		e.ETag, e.Hash, e.Moved = "", "", false
+		r.emit("conflict", p, "Deleted in the cloud but changed on the MPC: kept and uploaded again", 0)
+		return
+	}
+	if r.open[e] > 0 {
+		e.Stale = true
+	}
+	os.Remove(r.local(p))
+	r.ix.del(p)
+	r.emit("info", p, "Deleted in the cloud", 0)
+}
+
+// forgetRemoteLocked clears the remote ids under p so everything is uploaded again (backup roots).
+func (r *Root) forgetRemoteLocked(p string) {
+	for k, e := range r.ix.Entries {
+		if k == p || strings.HasPrefix(k, p+"/") {
+			r.ix.setRID(k, "")
+			e.ETag, e.Hash, e.Moved = "", "", false
+			if !e.Dir {
+				e.Dirty = true
+			}
+		}
+	}
+}
+
+// applyBackupLocked: a backup root only takes ids and versions from the cloud; the MPC's folder stays as it is.
+func (r *Root) applyBackupLocked(it cloud.Item, known bool, oldPath, newPath string) {
+	if !known {
+		e := r.ix.get(newPath)
+		if e == nil {
+			return // something else in the backup folder in the cloud: left alone
+		}
+		if e.RID == "" && (e.Dir == it.Folder) {
+			if it.Folder || (it.Hash != "" && it.Hash == e.Hash) {
+				r.ix.setRID(newPath, it.ID)
+				e.ETag = it.ETag
+			}
+		}
+		return
+	}
+	e := r.ix.get(oldPath)
+	if oldPath != newPath {
+		// renamed in the cloud: the MPC's copy is uploaded again under its own name
+		r.forgetRemoteLocked(oldPath)
+		return
+	}
+	if !it.Folder && !sameContent(e, it) {
+		if e.Dirty {
+			e.Err = ""
+		}
+		// someone changed the backup copy in the cloud: keep theirs, the MPC's goes up as a conflict copy when it changes
+		e.ETag, e.Hash = it.ETag, it.Hash
+		r.emit("conflict", oldPath, "The cloud copy of a backed-up file was changed elsewhere", 0)
+		return
+	}
+	e.ETag = it.ETag
+}
+
+func (r *Root) conflictName(p string) string {
+	dir, name := parentOf(p), baseOf(p)
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	stamp := r.now().Format("2006-01-02 1504")
+	for i := 1; ; i++ {
+		n := fmt.Sprintf("%s (MPC conflict %s)%s", stem, stamp, ext)
+		if i > 1 {
+			n = fmt.Sprintf("%s (MPC conflict %s %d)%s", stem, stamp, i, ext)
+		}
+		q := join(dir, n)
+		if r.ix.get(q) == nil {
+			return q
+		}
+	}
+}
+
+// splitConflictLocked moves the MPC's version of p (the entry e, with its local copy and any open handles) to a
+// conflict name as a new, unsynced file. If e had a cloud identity, p keeps it as a cloud-only entry the caller
+// refreshes; otherwise p is left free.
+func (r *Root) splitConflictLocked(p string, e *Entry) {
+	q := r.conflictName(p)
+	rid := e.RID
+	cloudEntry := &Entry{ETag: e.ETag, Hash: e.Hash, Size: e.Size, MTime: e.MTime, Pin: e.Pin}
+	if e.Local {
+		r.renameLocalLocked(p, q)
+	}
+	r.ix.move(p, q)
+	r.ix.setRID(q, "")
+	e.ETag, e.Hash, e.Moved, e.Stale = "", "", false, false
+	if e.Local {
+		e.Dirty = true
+	}
+	if rid != "" {
+		r.ix.put(p, cloudEntry)
+		r.ix.setRID(p, rid)
+	}
+	r.conflictN++
+	r.emit("conflict", q, "Changed on the MPC and in the cloud: both kept", 0)
+}
+
+// conflictMoveLocked moves whatever is at p (file or folder, with its contents) to a conflict name, as unsynced.
+func (r *Root) conflictMoveLocked(p string, e *Entry) {
+	q := r.conflictName(p)
+	r.renameLocalLocked(p, q)
+	r.ix.move(p, q)
+	for k, ce := range r.ix.Entries {
+		if k == q || strings.HasPrefix(k, q+"/") {
+			r.ix.setRID(k, "")
+			ce.ETag, ce.Hash, ce.Moved = "", "", false
+			if !ce.Dir && ce.Local {
+				ce.Dirty = true
+			}
+		}
+	}
+	r.conflictN++
+	r.emit("conflict", q, "Same name on the MPC and in the cloud: both kept", 0)
+}
+
+func (r *Root) renameLocalLocked(p, q string) {
+	if r.Spec.Kind == KindBackup {
+		return // the MPC's own folder: never touched
+	}
+	from, to := r.local(p), r.local(q)
+	if _, err := os.Lstat(from); err != nil {
+		return
+	}
+	os.MkdirAll(filepath.Dir(to), 0o755)
+	os.Rename(from, to)
+}
+
+func (r *Root) localHash(p string) string {
+	f, err := os.Open(r.local(p))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := qxhash.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return qxhash.Base64(h)
+}
+
+func (r *Root) noteLocalStat(p string, e *Entry) {
+	if fi, err := os.Stat(r.local(p)); err == nil {
+		e.LSize, e.LMTime = fi.Size(), fi.ModTime()
+	}
+}
+
+// ---- pushing local changes ----
+
+// Run works until ctx ends: pushes local changes, fetches pinned files, frees up space.
+func (r *Root) Run(ctx context.Context) {
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	backoff := time.Duration(0)
+	for {
+		if !r.Spec.Paused {
+			err := r.Push(ctx)
+			switch {
+			case err == nil:
+				backoff = 0
+			case errors.Is(err, cloud.ErrAuth):
+				r.setState("signin", "Sign in again")
+			case cloud.Temporary(err):
+				r.setState("offline", "Waiting for the network")
+				if backoff == 0 {
+					backoff = 5 * time.Second
+				} else if backoff < 5*time.Minute {
+					backoff *= 2
+				}
+			case ctx.Err() != nil:
+				return
+			default:
+				r.setState("error", err.Error())
+			}
+			if err == nil {
+				r.prefetch(ctx)
+				r.FreeUp(false)
+			}
+		}
+		wait := 30 * time.Second
+		if backoff > 0 {
+			wait = backoff
+		} else if r.pendingSoon() {
+			wait = r.env.QuietPeriod + 200*time.Millisecond
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-r.wake:
+		case <-t.C:
+		case <-tick.C:
+		}
+		t.Stop()
+	}
+}
+
+// pendingSoon: some file is waiting for its quiet period to end.
+func (r *Root) pendingSoon() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.ix.Entries {
+		if e.Dirty && e.Err == "" {
+			return true
+		}
+	}
+	return false
+}
+
+type job struct {
+	kind string // "delete", "mkdir", "move", "upload"
+	path string
+	e    *Entry
+	tomb Tombstone
+}
+
+// Push sends every local change it can to the cloud: deletes, new folders, moves, then files.
+func (r *Root) Push(ctx context.Context) error {
+	r.mu.Lock()
+	ready := r.ix.RootRID != ""
+	r.mu.Unlock()
+	if !ready {
+		if err := r.Relist(ctx); err != nil {
+			return err
+		}
+	}
+	p, err := r.provider()
+	if err != nil {
+		return err
+	}
+	for {
+		j, ok := r.nextJob()
+		if !ok {
+			break
+		}
+		if err := r.runJob(ctx, p, j); err != nil {
+			if errors.Is(err, cloud.ErrAuth) || cloud.Temporary(err) || ctx.Err() != nil {
+				return err
+			}
+			r.emit("error", j.path, err.Error(), 0)
+			r.mu.Lock()
+			if j.e != nil && r.ix.get(j.path) == j.e {
+				j.e.Err = shortErr(err)
+			}
+			if j.kind == "delete" {
+				r.dropTombLocked(j.tomb.RID)
+			}
+			r.markDirty()
+			r.mu.Unlock()
+		}
+	}
+	r.mu.Lock()
+	if r.state != "listing" {
+		r.state, r.detail = "ok", ""
+	}
+	r.lastSync = r.now()
+	r.mu.Unlock()
+	return nil
+}
+
+func shortErr(err error) string {
+	switch {
+	case errors.Is(err, cloud.ErrBadName):
+		return "Name not allowed in the cloud"
+	}
+	s := err.Error()
+	if len(s) > 80 {
+		s = s[:80]
+	}
+	return s
+}
+
+func depth(p string) int {
+	if p == "" {
+		return 0
+	}
+	return strings.Count(p, "/") + 1
+}
+
+// nextJob picks the next piece of work, in a safe order.
+func (r *Root) nextJob() (job, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.ix.Tomb) > 0 {
+		t := r.ix.Tomb[0]
+		return job{kind: "delete", path: t.Path, tomb: t}, true
+	}
+	var best job
+	bestKey := ""
+	consider := func(kind, p string, e *Entry, prio int) {
+		key := fmt.Sprintf("%d %04d %s", prio, depth(p), p)
+		if bestKey == "" || key < bestKey {
+			bestKey, best = key, job{kind: kind, path: p, e: e}
+		}
+	}
+	now := r.now()
+	for p, e := range r.ix.Entries {
+		if p == "" || e.Err != "" {
+			continue
+		}
+		parent := r.ix.get(parentOf(p))
+		if parent == nil || parent.RID == "" {
+			continue // its folder isn't in the cloud yet
+		}
+		switch {
+		case e.Dir && e.RID == "":
+			consider("mkdir", p, e, 1)
+		case e.Moved && e.RID != "":
+			consider("move", p, e, 2)
+		case !e.Dir && e.Dirty && e.Local:
+			if r.writers[e] > 0 || now.Sub(r.lastWrite[e]) < r.env.QuietPeriod {
+				continue
+			}
+			if r.Spec.Kind == KindBackup && now.Sub(e.LMTime) < 0 {
+				continue
+			}
+			consider("upload", p, e, 3)
+		}
+	}
+	return best, bestKey != ""
+}
+
+func (r *Root) dropTombLocked(rid string) {
+	for i, t := range r.ix.Tomb {
+		if t.RID == rid {
+			r.ix.Tomb = append(r.ix.Tomb[:i], r.ix.Tomb[i+1:]...)
+			return
+		}
+	}
+}
+
+func (r *Root) runJob(ctx context.Context, p cloud.Provider, j job) error {
+	switch j.kind {
+	case "delete":
+		err := p.Delete(ctx, j.tomb.RID, j.tomb.ETag)
+		if errors.Is(err, cloud.ErrNotFound) {
+			err = nil
+		}
+		if errors.Is(err, cloud.ErrPrecondition) {
+			// changed in the cloud after the MPC deleted it: keep the cloud's version
+			r.emit("conflict", j.tomb.Path, "Deleted on the MPC but changed in the cloud: the cloud copy was kept", 0)
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+		r.mu.Lock()
+		r.dropTombLocked(j.tomb.RID)
+		r.markDirty()
+		r.mu.Unlock()
+		r.emit("info", j.tomb.Path, "Deleted in the cloud", 0)
+		return nil
+	case "mkdir":
+		r.mu.Lock()
+		parentRID := r.ix.get(parentOf(j.path)).RID
+		r.mu.Unlock()
+		name := baseOf(j.path)
+		it, err := p.Mkdir(ctx, parentRID, name)
+		if errors.Is(err, cloud.ErrConflict) {
+			it, err = findChild(ctx, p, parentRID, name)
+		}
+		if err != nil {
+			return err
+		}
+		r.mu.Lock()
+		if cur := r.ix.get(j.path); cur == j.e {
+			if it.Folder {
+				r.ix.setRID(j.path, it.ID)
+				j.e.ETag = it.ETag
+			} else if r.Spec.Kind == KindBackup {
+				// a backup never renames the MPC's own folders
+				j.e.Err = "A file with this name is in the cloud backup"
+			} else {
+				// a file has that name in the cloud: our folder takes a conflict name
+				r.conflictMoveLocked(j.path, j.e)
+			}
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		return nil
+	case "move":
+		r.mu.Lock()
+		cur := r.ix.get(j.path)
+		if cur != j.e {
+			r.mu.Unlock()
+			return nil
+		}
+		parentRID := r.ix.get(parentOf(j.path)).RID
+		rid := j.e.RID
+		r.mu.Unlock()
+		it, err := p.Move(ctx, rid, parentRID, baseOf(j.path), "")
+		if errors.Is(err, cloud.ErrConflict) && r.Spec.Kind != KindBackup {
+			r.mu.Lock()
+			if r.ix.get(j.path) == j.e {
+				q := r.conflictName(j.path)
+				r.renameLocalLocked(j.path, q)
+				r.ix.move(j.path, q)
+				r.emit("conflict", q, "Same name already in the cloud: renamed", 0)
+				r.markDirty()
+			}
+			r.mu.Unlock()
+			return nil
+		}
+		if errors.Is(err, cloud.ErrNotFound) {
+			r.mu.Lock()
+			if r.ix.get(j.path) == j.e {
+				r.forgetRemoteSubtreeLocked(j.path)
+			}
+			r.mu.Unlock()
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		r.mu.Lock()
+		if r.ix.get(j.path) == j.e {
+			j.e.Moved = false
+			j.e.ETag = it.ETag
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		return nil
+	case "upload":
+		return r.upload(ctx, p, j.path, j.e)
+	}
+	return nil
+}
+
+// forgetRemoteSubtreeLocked: the cloud copy is gone; make everything under p new again.
+func (r *Root) forgetRemoteSubtreeLocked(p string) {
+	for k, e := range r.ix.Entries {
+		if k == p || strings.HasPrefix(k, p+"/") {
+			r.ix.setRID(k, "")
+			e.ETag, e.Hash, e.Moved = "", "", false
+			if !e.Dir && e.Local {
+				e.Dirty = true
+			}
+		}
+	}
+}
+
+func findChild(ctx context.Context, p cloud.Provider, parentRID, name string) (cloud.Item, error) {
+	kids, err := p.Children(ctx, parentRID)
+	if err != nil {
+		return cloud.Item{}, err
+	}
+	for _, k := range kids {
+		if strings.EqualFold(k.Name, name) {
+			return k, nil
+		}
+	}
+	return cloud.Item{}, cloud.ErrNotFound
+}
+
+func (r *Root) setTransfer(p string, done, total int64, up bool) {
+	r.mu.Lock()
+	if total < 0 {
+		delete(r.transfers, p)
+	} else {
+		r.transfers[p] = &Progress{Path: p, Done: done, Total: total, Up: up}
+	}
+	r.mu.Unlock()
+}
+
+func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entry) error {
+	if onedrive.InvalidName(baseOf(rel)) {
+		r.mu.Lock()
+		e.Err = "Name not allowed in the cloud"
+		r.markDirty()
+		r.mu.Unlock()
+		r.emit("error", rel, "Not uploaded: the name has characters the cloud doesn't allow", 0)
+		return nil
+	}
+	f, err := os.Open(r.local(rel))
+	if err != nil {
+		r.mu.Lock()
+		if os.IsNotExist(err) && r.ix.get(rel) == e {
+			if r.Spec.Kind == KindBackup {
+				r.ix.del(rel)
+			} else {
+				e.Local, e.Dirty = false, false
+			}
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		return nil
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	h := qxhash.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	hash := qxhash.Base64(h)
+
+	r.mu.Lock()
+	if r.ix.get(rel) != e {
+		r.mu.Unlock()
+		return nil
+	}
+	parentRID := r.ix.get(parentOf(rel)).RID
+	rid, etag, remoteHash := e.RID, e.ETag, e.Hash
+	r.mu.Unlock()
+
+	if rid != "" && remoteHash == hash {
+		r.mu.Lock()
+		if r.ix.get(rel) == e && sameStat(r.local(rel), fi) {
+			e.Dirty, e.Size = false, fi.Size()
+			r.noteLocalStat(rel, e)
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		return nil
+	}
+
+	name := baseOf(rel)
+	r.setTransfer(rel, 0, fi.Size(), true)
+	defer r.setTransfer(rel, 0, -1, true)
+	prog := func(n int64) { r.setTransfer(rel, n, fi.Size(), true) }
+	it, err := p.Upload(ctx, parentRID, name, f, fi.Size(), fi.ModTime(), rid, etag, prog)
+	switch {
+	case errors.Is(err, cloud.ErrPrecondition) || (errors.Is(err, cloud.ErrNotFound) && rid != ""):
+		// the cloud copy changed (or vanished) since we last saw it: upload ours under a conflict name
+		r.mu.Lock()
+		if r.ix.get(rel) == e {
+			if errors.Is(err, cloud.ErrNotFound) {
+				r.ix.setRID(rel, "")
+				e.ETag, e.Hash = "", ""
+			} else if r.Spec.Kind == KindBackup {
+				// backup: the MPC's file is the original; keep the cloud's edit and upload ours beside it
+				q := r.conflictName(rel)
+				r.mu.Unlock()
+				it2, err2 := p.Upload(ctx, parentRID, baseOf(q), f, fi.Size(), fi.ModTime(), "", "", prog)
+				r.mu.Lock()
+				if err2 == nil {
+					e.ETag, e.Hash = "", it2.Hash
+					e.Dirty = false
+					r.noteLocalStat(rel, e)
+					r.emit("conflict", q, "The cloud copy was changed elsewhere: the MPC's version was uploaded beside it", 0)
+				}
+				r.markDirty()
+				r.mu.Unlock()
+				return err2
+			} else {
+				r.splitConflictLocked(rel, e)
+				if ne := r.ix.get(rel); ne != nil {
+					ne.Stale = true
+				}
+			}
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		r.Wake()
+		return nil
+	case errors.Is(err, cloud.ErrConflict):
+		// a file of that name appeared in the cloud
+		existing, ferr := findChild(ctx, p, parentRID, name)
+		if ferr != nil {
+			return ferr
+		}
+		r.mu.Lock()
+		if r.ix.get(rel) == e {
+			if existing.Hash == hash {
+				r.ix.setRID(rel, existing.ID)
+				e.ETag, e.Hash, e.Dirty, e.MTime, e.Size = existing.ETag, existing.Hash, false, existing.ModTime, existing.Size
+				r.noteLocalStat(rel, e)
+			} else if r.Spec.Kind == KindBackup {
+				q := r.conflictName(rel)
+				r.mu.Unlock()
+				it2, err2 := p.Upload(ctx, parentRID, baseOf(q), f, fi.Size(), fi.ModTime(), "", "", prog)
+				r.mu.Lock()
+				if err2 == nil {
+					e.Dirty = false
+					e.Hash = it2.Hash
+					r.noteLocalStat(rel, e)
+				}
+				r.markDirty()
+				r.mu.Unlock()
+				return err2
+			} else {
+				r.splitConflictLocked(rel, e)
+				r.ix.put(rel, r.entryFor(existing))
+			}
+			r.markDirty()
+		}
+		r.mu.Unlock()
+		r.Wake()
+		return nil
+	case err != nil:
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.ix.get(rel)
+	if cur == nil || cur != e {
+		// renamed or deleted while uploading: look for it by entry
+		for k, v := range r.ix.Entries {
+			if v == e {
+				rel, cur = k, v
+				break
+			}
+		}
+		if cur == nil {
+			// deleted meanwhile: the upload made a new cloud item that has to go
+			r.ix.Tomb = append(r.ix.Tomb, Tombstone{RID: it.ID, Path: rel})
+			r.markDirty()
+			return nil
+		}
+		if parentOf(rel) != "" || baseOf(rel) != name {
+			cur.Moved = true
+		}
+	}
+	r.ix.setRID(rel, it.ID)
+	cur.ETag, cur.Hash, cur.MTime = it.ETag, it.Hash, it.ModTime
+	if sameStat(r.local(rel), fi) {
+		cur.Dirty = false
+		cur.Size = fi.Size()
+		r.noteLocalStat(rel, cur)
+	}
+	r.markDirty()
+	r.emit("upload", rel, "Uploaded", fi.Size())
+	return nil
+}
+
+func sameStat(file string, before os.FileInfo) bool {
+	fi, err := os.Stat(file)
+	return err == nil && fi.Size() == before.Size() && fi.ModTime().Equal(before.ModTime())
+}
+
+func marshalIndex(ix *index) ([]byte, error) { return json.Marshal(ix) }

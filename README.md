@@ -1,0 +1,109 @@
+# MPC Cloud
+
+OneDrive on a standalone Akai MPC (Live/One/X/Key, Force), as a startup addin with its own **Cloud** tile in MENU.
+
+- **Cloud folders in the browser.** Pick OneDrive folders. They show up in the MPC's normal browser (*drive → Cloud →
+  OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it. Saving into one uploads.
+- **Working folders kept in the cloud,** chosen per folder:
+  - **Keep backed up:** the folder stays as it is, and changes are copied up as they happen.
+  - **Cloud-backed:** the folder stays in the same place, but files not opened for N days (30 by default) leave the MPC
+    once they're safely in OneDrive. They come back the moment they're opened.
+- **Sign-in with a QR code.** The tile shows a QR code for microsoft.com/devicelogin and a code to enter. No typing on
+  the MPC. Personal and work or school accounts both work, several at once.
+- **Conflicts keep both.** The MPC's version is saved as `name (MPC conflict <date>).ext`.
+- **Unsupported firmware still works.** Syncing carries on, and the same screen is served as a phone page on port 8791.
+
+Setup (the Microsoft app registration, install, removal): **[SETUP.md](SETUP.md)**.
+
+## How it fits on the MPC
+
+```
+MPC process ── LD_PRELOAD modeslot.so (open-mpc's mode slot shim, multi-tile)
+   │             ├─ MENU tile "Cloud" in a free mode slot (0x2090/0x2092/0x2099)
+   │             ├─ page: /run/openmpc-page/slots/mpc-cloud/frame.png  ◀── drawn by mpc-cloudd
+   │             ├─ touches ──▶ /run/openmpc-page/slots/mpc-cloud/input.sock
+   │             └─ at start: runs mpc-cloud-start.sh ──▶ systemd-run --unit=mpc-cloud mpc-cloudd
+   └─ browser ── <drive>/Cloud/OneDrive/<folder>   (FUSE, served by mpc-cloudd)
+                 <drive>/Projects                   (cloud-backed: FUSE over the same path)
+
+mpc-cloudd (Go, static)
+   accounts ── device-code sign-in, tokens (refresh rotates), Graph change feed (root delta) every 60 s
+   folders  ── index + local copies; downloads on open (resumable, QuickXorHash-checked); uploads after a
+               quiet period (small PUT or upload session, If-Match); deletes/moves/mkdirs; free-up; conflicts
+   UI       ── 1280×800 frames (tile) and the phone page (same frames, tap to control)
+   helper   ── mpc-cloud-nsmount: mounts inside MPC's own mount namespace when MPC can't see a mount (Gen2)
+```
+
+## Repository
+
+| Path | What |
+|---|---|
+| `cmd/mpc-cloudd` | the daemon (`--demo` runs it against a built-in fake OneDrive) |
+| `internal/msauth` | device code flow, token refresh |
+| `internal/onedrive` | Microsoft Graph client: items, children, root delta, ranged downloads, uploads, mkdir, move, delete |
+| `internal/qxhash` | QuickXorHash (OneDrive's content hash) |
+| `internal/vault` | one synced folder: index, local copies, FUSE file system, push/pull, conflicts, free-up, backup scanning |
+| `internal/app` | accounts, folders, mounts, drives, settings: what the UI drives |
+| `internal/device` | the MPC's drives, MPC's pid and mount namespace, FUSE |
+| `internal/ui`, `internal/web` | the tile's screens and the phone page |
+| `internal/fakegraph` | an in-memory stand-in for Microsoft sign-in and OneDrive (tests and `--demo`) |
+| `helper/nsmount.c` | the namespace mount helper |
+| `shim/` | the mode slot shim, vendored from open-mpc/plugin-manager with the multi-tile change |
+| `upstream/` | that change as a patch for open-mpc/plugin-manager |
+| `packaging/` | addin manifest, tile registration, start and uninstall scripts |
+
+## Build
+
+```
+MPC_CLOUD_CLIENT_ID=<your app id> MPC_VST=../mpc-vst-plugins ./build.sh 0.1.0
+```
+
+This makes `dist/MPC-Cloud-0.1.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). Both are packaged and
+checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
+are vendored.
+
+## Tests (all offline)
+
+```
+go test -race ./...                                          # host: includes real FUSE mounts (root, /dev/fuse)
+GOARCH=arm GOARM=7 go test -exec qemu-arm-static ./internal/...   # 32-bit ARM (Gen1, Force)
+GOARCH=arm64 go test -exec qemu-aarch64-static ./internal/...     # Gen2
+shim/test.sh                                                 # the shim's hooks on both architectures
+SHOTS=/tmp/shots go test -run TestScreens ./internal/ui/     # every screen as a PNG
+```
+
+What the tests cover:
+
+- **Provider:** sign-in (pending, declined, no app ID), refresh after expiry, throttling retries, paging, uploads
+  (small, sessions, If-Match, conflicts), ranged downloads, delta and resets, bad names.
+- **Folders, through a real FUSE mount:** listing without downloading; download on open; new, edited and renamed
+  files; the save-to-temp-then-rename pattern (it keeps the OneDrive item, so its version history continues); deletes;
+  changes made in the cloud; both-sides conflicts; free-up and re-download; the index surviving a restart; backup
+  folders (never touched locally, re-uploaded if deleted in the cloud); cloud-backed adopt and free-up; offline then
+  recovery.
+- **App:** first run, sign-in, a cloud folder, a converted working folder, a backup folder, a restart (remounts, and
+  changes made while it was stopped arrive), bringing a cloud-backed folder back, and folders waiting for their drive.
+- **Namespace helper:** a fake "MPC" in a private mount namespace sees the mount, and nothing leaks into ours.
+- **Shim:** two tiles' names, registrations, MENU list, icons, pages, frames and touches; switching between them; slot
+  files; two copies loaded together.
+
+## Not verified on hardware yet
+
+All of the above ran in emulation, not on an MPC. Things to check on a device first:
+
+1. **Tile appears and works** on MPC OS 3.10.1.12, alone and next to the Plugin Manager App. The multi-tile shim is new,
+   and the upstream single-tile shim was tried on a Live III only.
+2. **FUSE on Gen2.** MPC Link's sshfs proves it on Gen1 (MPC X). On a Live III, MPC runs in its own mount namespace;
+   the helper handles that, but only in emulation so far.
+3. **The browser reading files only on open.** If MPC's browser opens files just to list them (a sample preview, say),
+   listing a folder would download it.
+4. **The MENU tile being placed by MPC** without editing `MPC.settings` (upstream says "expected, not yet tried").
+5. **Speed** of large sample loads through FUSE on Gen1's RK3288.
+
+## Limits (v0.1)
+
+- OneDrive only. Google Drive needs a different sign-in: Google's TV and device flow only grants access to files the
+  app created itself. The provider layer (`internal/cloud`) is ready for a second provider.
+- A whole file downloads when opened; there's no streaming. Downloads are resumable and their content is checked.
+- The tile needs the firmware builds the shim knows (3.10.1.12). Any other firmware gets the phone page.
+- Folders only. Names OneDrive refuses (`" * : < > ? / \ |`, trailing dots) are listed as "can't sync" until renamed.

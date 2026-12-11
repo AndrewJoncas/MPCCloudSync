@@ -1,0 +1,412 @@
+package vault
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
+	"github.com/ajoncas/mpc-cloud/internal/msauth"
+	"github.com/ajoncas/mpc-cloud/internal/onedrive"
+)
+
+type rig struct {
+	t      *testing.T
+	fg     *fakegraph.Server
+	prov   *onedrive.Client
+	cursor string
+	events []Event
+}
+
+func newRig(t *testing.T) *rig {
+	fg := fakegraph.New()
+	fg.Start()
+	t.Cleanup(fg.Close)
+	cfg := &msauth.Config{ClientID: "c", Authority: fg.URL()}
+	dc, err := cfg.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dc.Interval = time.Millisecond
+	tok, err := cfg.Wait(context.Background(), dc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := onedrive.New(msauth.NewSource(cfg, tok, nil))
+	c.Graph = fg.URL() + "/v1.0"
+	c.SmallUpload = 64
+	c.Chunk = 32
+	c.Sleep = func(context.Context, time.Duration) error { return nil }
+	return &rig{t: t, fg: fg, prov: c}
+}
+
+func (g *rig) root(kind Kind, remote, local string) *Root {
+	g.t.Helper()
+	store := g.t.TempDir()
+	spec := Spec{ID: "r1", Kind: kind, Account: "a", Label: "Test", RemotePath: remote, StoreDir: store, LocalPath: local, FreeUpDays: 30}
+	r, err := Open(spec, Env{
+		Provider:    func() (cloud.Provider, error) { return g.prov, nil },
+		Emit:        func(e Event) { g.events = append(g.events, e) },
+		QuietPeriod: time.Millisecond,
+	})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	if g.cursor == "" {
+		g.cursor, err = g.prov.LatestCursor(context.Background())
+		if err != nil {
+			g.t.Fatal(err)
+		}
+	}
+	return r
+}
+
+// sync pulls the change feed into r, then pushes r's changes (twice, so follow-ups run).
+func (g *rig) sync(r *Root) {
+	g.t.Helper()
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		ch, err := g.prov.Delta(ctx, g.cursor)
+		if err != nil {
+			g.t.Fatal(err)
+		}
+		g.cursor = ch.Next
+		r.ApplyChanges(ch.Items)
+		time.Sleep(5 * time.Millisecond)
+		if err := r.Push(ctx); err != nil {
+			g.t.Fatal(err)
+		}
+	}
+}
+
+func remoteList(fg *fakegraph.Server, under string) []string {
+	var out []string
+	for _, p := range fg.List() {
+		if strings.HasPrefix(p, under+"/") && p != under+"/" {
+			out = append(out, strings.TrimPrefix(p, under+"/"))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func eq(t *testing.T, got, want []string) {
+	t.Helper()
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("\ngot  %q\nwant %q", got, want)
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func ridOf(r *Root, p string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.ix.get(p); e != nil {
+		return e.RID
+	}
+	return ""
+}
+
+func needFUSE(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("FUSE tests need root")
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no /dev/fuse")
+	}
+}
+
+func mount(t *testing.T, r *Root) string {
+	t.Helper()
+	dir := t.TempDir()
+	srv, err := r.Mount(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Unmount() })
+	return dir
+}
+
+func TestCloudRootThroughFUSE(t *testing.T) {
+	needFUSE(t)
+	g := newRig(t)
+	g.fg.Put("/Samples/Drums/kick.wav", []byte("KICK"))
+	g.fg.Put("/Samples/Drums/snare.wav", []byte("SNARE"))
+	g.fg.Put("/Samples/Keys/rhodes.wav", bytes.Repeat([]byte("R"), 200))
+	r := g.root(KindCloud, "/Samples", "")
+	if err := r.Relist(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	dir := mount(t, r)
+
+	// listed but not downloaded
+	ents, err := os.ReadDir(filepath.Join(dir, "Drums"))
+	if err != nil || len(ents) != 2 {
+		t.Fatalf("readdir: %v %v", ents, err)
+	}
+	fi, _ := os.Stat(filepath.Join(dir, "Keys", "rhodes.wav"))
+	if fi == nil || fi.Size() != 200 {
+		t.Fatalf("size from the index: %v", fi)
+	}
+	if st := r.Status(); st.LocalFiles != 0 || st.CloudOnly != 3 {
+		t.Fatalf("before open: %+v", st)
+	}
+	// opening downloads
+	if got := readFile(t, filepath.Join(dir, "Drums", "kick.wav")); got != "KICK" {
+		t.Fatalf("content %q", got)
+	}
+	if st := r.Status(); st.LocalFiles != 1 {
+		t.Fatalf("after open: %+v", st)
+	}
+	// big file through ranged download path
+	if got := readFile(t, filepath.Join(dir, "Keys", "rhodes.wav")); len(got) != 200 {
+		t.Fatalf("rhodes %d", len(got))
+	}
+
+	// a new file saved by MPC is uploaded
+	if err := os.WriteFile(filepath.Join(dir, "Drums", "hat.wav"), []byte("HAT"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(dir, "Loops"), 0o755)
+	os.WriteFile(filepath.Join(dir, "Loops", "loop1.wav"), bytes.Repeat([]byte("L"), 100), 0o644)
+	g.sync(r)
+	if b, ok := g.fg.Get("/Samples/Drums/hat.wav"); !ok || string(b) != "HAT" {
+		t.Fatalf("hat not uploaded: %q", b)
+	}
+	if b, _ := g.fg.Get("/Samples/Loops/loop1.wav"); len(b) != 100 {
+		t.Fatal("loop not uploaded through a session")
+	}
+
+	// editing an existing file replaces it in place (same cloud item)
+	kickID := ridOf(r, "Drums/kick.wav")
+	os.WriteFile(filepath.Join(dir, "Drums", "kick.wav"), []byte("KICK2"), 0o644)
+	g.sync(r)
+	if b, _ := g.fg.Get("/Samples/Drums/kick.wav"); string(b) != "KICK2" {
+		t.Fatalf("edit not uploaded: %q", b)
+	}
+	if ridOf(r, "Drums/kick.wav") != kickID {
+		t.Fatal("edit made a new cloud item")
+	}
+
+	// the save-to-temp-then-rename pattern keeps the identity
+	tmp := filepath.Join(dir, "Drums", "snare.wav.tmp")
+	os.WriteFile(tmp, []byte("SNARE2"), 0o644)
+	snareID := ridOf(r, "Drums/snare.wav")
+	if err := os.Rename(tmp, filepath.Join(dir, "Drums", "snare.wav")); err != nil {
+		t.Fatal(err)
+	}
+	g.sync(r)
+	if b, _ := g.fg.Get("/Samples/Drums/snare.wav"); string(b) != "SNARE2" {
+		t.Fatalf("atomic save not uploaded: %q", b)
+	}
+	if ridOf(r, "Drums/snare.wav") != snareID {
+		t.Fatal("atomic save lost the cloud identity")
+	}
+
+	// rename and delete
+	os.Rename(filepath.Join(dir, "Drums", "hat.wav"), filepath.Join(dir, "Loops", "hat moved.wav"))
+	os.Remove(filepath.Join(dir, "Keys", "rhodes.wav"))
+	g.sync(r)
+	eq(t, remoteList(g.fg, "/Samples"), []string{"Drums/", "Drums/kick.wav", "Drums/snare.wav", "Keys/", "Loops/", "Loops/hat moved.wav", "Loops/loop1.wav"})
+
+	// changed in the cloud: the old local copy goes, the next open gets the new one
+	g.fg.Put("/Samples/Drums/kick.wav", []byte("KICK-FROM-PHONE"))
+	g.sync(r)
+	if got := readFile(t, filepath.Join(dir, "Drums", "kick.wav")); got != "KICK-FROM-PHONE" {
+		t.Fatalf("remote change: %q", got)
+	}
+	// new in the cloud shows up
+	g.fg.Put("/Samples/Keys/organ.wav", []byte("ORGAN"))
+	g.sync(r)
+	time.Sleep(1100 * time.Millisecond) // the kernel's entry cache
+	if got := readFile(t, filepath.Join(dir, "Keys", "organ.wav")); got != "ORGAN" {
+		t.Fatalf("new remote file: %q", got)
+	}
+
+	// changed on both sides: both kept
+	os.WriteFile(filepath.Join(dir, "Drums", "kick.wav"), []byte("KICK-MPC"), 0o644)
+	g.fg.Put("/Samples/Drums/kick.wav", []byte("KICK-CLOUD"))
+	g.sync(r)
+	list := remoteList(g.fg, "/Samples/Drums")
+	if len(list) != 3 || !strings.Contains(list[0], "kick (MPC conflict ") {
+		t.Fatalf("conflict copies: %q", list)
+	}
+	var conflict string
+	for _, p := range list {
+		if strings.Contains(p, "conflict") {
+			conflict = p
+		}
+	}
+	if b, _ := g.fg.Get("/Samples/Drums/" + conflict); string(b) != "KICK-MPC" {
+		t.Fatalf("MPC's version: %q", b)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if got := readFile(t, filepath.Join(dir, "Drums", "kick.wav")); got != "KICK-CLOUD" {
+		t.Fatalf("cloud's version at the path: %q", got)
+	}
+
+	// free up: old files leave the MPC but stay listed; opening brings them back
+	time.Sleep(200 * time.Millisecond) // FUSE releases arrive after close() returns
+	r.mu.Lock()
+	for _, e := range r.ix.Entries {
+		e.Access = time.Now().Add(-40 * 24 * time.Hour)
+		e.LMTime = e.Access
+	}
+	r.mu.Unlock()
+	freed := r.FreeUp(false)
+	if freed == 0 {
+		t.Fatal("nothing freed")
+	}
+	if st := r.Status(); st.LocalFiles != 0 {
+		t.Fatalf("after free-up: %+v", st)
+	}
+	if got := readFile(t, filepath.Join(dir, "Loops", "loop1.wav")); len(got) != 100 {
+		t.Fatal("freed file didn't come back")
+	}
+	// the index survives a restart
+	if err := r.Save(); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := loadIndex(filepath.Join(r.Spec.StoreDir, "index.json"))
+	if err != nil || ix.get("Loops/loop1.wav") == nil || ix.RootRID == "" {
+		t.Fatalf("reload: %v", err)
+	}
+}
+
+func TestBackupRoot(t *testing.T) {
+	g := newRig(t)
+	local := t.TempDir()
+	os.MkdirAll(filepath.Join(local, "Song A"), 0o755)
+	os.WriteFile(filepath.Join(local, "Song A", "Song A.xpj"), []byte("project"), 0o644)
+	os.WriteFile(filepath.Join(local, "Song A", "vox.wav"), bytes.Repeat([]byte("v"), 150), 0o644)
+	os.WriteFile(filepath.Join(local, ".hidden"), []byte("x"), 0o644)
+	r := g.root(KindBackup, "/MPC Cloud/Live III/Projects", local)
+	if err := r.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	g.sync(r)
+	eq(t, remoteList(g.fg, "/MPC Cloud/Live III/Projects"), []string{"Song A/", "Song A/Song A.xpj", "Song A/vox.wav"})
+
+	// changed locally: uploaded again
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(filepath.Join(local, "Song A", "Song A.xpj"), []byte("project v2"), 0o644)
+	r.Scan()
+	g.sync(r)
+	if b, _ := g.fg.Get("/MPC Cloud/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
+		t.Fatalf("v2: %q", b)
+	}
+	// deleted locally: kept in the cloud (mirror deletes off)
+	os.Remove(filepath.Join(local, "Song A", "vox.wav"))
+	r.Scan()
+	g.sync(r)
+	if !g.fg.Exists("/MPC Cloud/Live III/Projects/Song A/vox.wav") {
+		t.Fatal("backup deleted a cloud copy")
+	}
+	// deleted in the cloud: uploaded again from the MPC
+	g.fg.Remove("/MPC Cloud/Live III/Projects/Song A/Song A.xpj")
+	g.sync(r)
+	g.sync(r)
+	if b, _ := g.fg.Get("/MPC Cloud/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
+		t.Fatalf("not restored: %q", b)
+	}
+	// the local folder was never touched by the cloud side
+	if got := readFile(t, filepath.Join(local, "Song A", "Song A.xpj")); got != "project v2" {
+		t.Fatal(got)
+	}
+}
+
+func TestCloudBackedAdoptAndFreeUp(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/MPC Cloud/Live III/Projects", "")
+	// the working folder's files, moved into the store
+	os.MkdirAll(filepath.Join(r.FilesDir(), "Beat"), 0o755)
+	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "Beat.xpj"), []byte("beat"), 0o644)
+	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "808.wav"), bytes.Repeat([]byte("8"), 90), 0o644)
+	if err := r.Relist(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Adopt(); err != nil {
+		t.Fatal(err)
+	}
+	g.sync(r)
+	eq(t, remoteList(g.fg, "/MPC Cloud/Live III/Projects"), []string{"Beat/", "Beat/808.wav", "Beat/Beat.xpj"})
+	if st := r.Status(); st.Pending != 0 || st.LocalFiles != 2 {
+		t.Fatalf("%+v", st)
+	}
+	// nothing is freed while it is recent
+	if r.FreeUp(false) != 0 {
+		t.Fatal("freed recent files")
+	}
+	if r.FreeUp(true) == 0 {
+		t.Fatal("free up now did nothing")
+	}
+	if _, err := os.Stat(filepath.Join(r.FilesDir(), "Beat", "808.wav")); !os.IsNotExist(err) {
+		t.Fatal("local copy still there")
+	}
+	if err := r.Fetch(context.Background(), "Beat/808.wav"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(r.FilesDir(), "Beat", "808.wav")); len(got) != 90 {
+		t.Fatal("fetch")
+	}
+	// a file the same in both places is adopted, not duplicated
+	r2 := g.root(KindCloudBacked, "/MPC Cloud/Live III/Projects", "")
+	os.MkdirAll(filepath.Join(r2.FilesDir(), "Beat"), 0o755)
+	os.WriteFile(filepath.Join(r2.FilesDir(), "Beat", "Beat.xpj"), []byte("beat"), 0o644)
+	r2.Adopt()
+	if err := r2.Relist(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if e := r2.ix.get("Beat/Beat.xpj"); e == nil || e.Dirty || e.RID == "" {
+		t.Fatalf("not adopted: %+v", e)
+	}
+}
+
+func TestPendingSurvivesOffline(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloud, "/X", "")
+	if err := r.Relist(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h, err := r.Create("a.wav", os.O_WRONLY)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.F.Write([]byte("abc"))
+	h.Wrote()
+	h.Close()
+	g.fg.FailNext["/v1.0/me/drive/items/"] = 503
+	g.prov.Retries = 1
+	time.Sleep(5 * time.Millisecond)
+	err = r.Push(context.Background())
+	if err == nil {
+		// the retry inside the client may already have succeeded
+		if !g.fg.Exists("/X/a.wav") {
+			t.Fatal("neither error nor upload")
+		}
+		return
+	}
+	if !cloud.Temporary(err) {
+		t.Fatalf("want temporary, got %v", err)
+	}
+	if err := r.Push(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !g.fg.Exists("/X/a.wav") {
+		t.Fatal("not uploaded after recovery")
+	}
+}
