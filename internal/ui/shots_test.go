@@ -66,6 +66,9 @@ func topName(u *UI) string {
 func TestScreens(t *testing.T) {
 	shots := os.Getenv("SHOTS")
 	save := func(u *UI, name string) {
+		u.mu.Lock()
+		u.toast = "" // a toast from an earlier step would cover the header in every picture
+		u.mu.Unlock()
 		b := u.Render()
 		img, err := png.Decode(bytes.NewReader(b))
 		if err != nil || img.Bounds() != image.Rect(0, 0, 1280, 800) {
