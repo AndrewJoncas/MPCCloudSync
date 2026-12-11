@@ -135,7 +135,11 @@ func TestAppEndToEnd(t *testing.T) {
 	cancel()
 	time.Sleep(300 * time.Millisecond)
 	a2, cancel2 := newApp(t, fg, dir, drive)
-	defer cancel2()
+	defer func() { // let the workers' last index saves land before the temp folder goes
+		cancel2()
+		a2.Stop()
+		time.Sleep(300 * time.Millisecond)
+	}()
 	waitFor(t, "remount after restart", func() bool {
 		b, err := os.ReadFile(filepath.Join(proj, "Song", "Song.xpj"))
 		return err == nil && string(b) == "song"

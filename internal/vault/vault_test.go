@@ -410,3 +410,54 @@ func TestPendingSurvivesOffline(t *testing.T) {
 		t.Fatal("not uploaded after recovery")
 	}
 }
+
+// slowList holds Children calls until released, so a test can finish an upload in the middle of a listing.
+type slowList struct {
+	cloud.Provider
+	hold    chan struct{}
+	entered chan struct{}
+}
+
+func (s *slowList) Children(ctx context.Context, id string) ([]cloud.Item, error) {
+	kids, err := s.Provider.Children(ctx, id)
+	select {
+	case s.entered <- struct{}{}:
+	default:
+	}
+	<-s.hold
+	return kids, err
+}
+
+// An upload that finishes while the folder is being listed must not look "deleted in the cloud" afterwards.
+func TestUploadDuringRelistKeepsLocal(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	if err := r.Relist(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(r.FilesDir(), "song.xpj"), []byte("song"), 0o644)
+	r.Adopt()
+	sl := &slowList{Provider: g.prov, hold: make(chan struct{}), entered: make(chan struct{}, 1)}
+	r.env.Provider = func() (cloud.Provider, error) { return sl, nil }
+	done := make(chan error)
+	go func() { done <- r.Relist(context.Background()) }()
+	<-sl.entered // the walk has read the (still empty) folder
+	r.env.Provider = func() (cloud.Provider, error) { return g.prov, nil }
+	time.Sleep(5 * time.Millisecond)
+	if err := r.Push(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	close(sl.hold)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	e := r.ix.get("song.xpj")
+	r.mu.Unlock()
+	if e == nil || !e.Local {
+		t.Fatalf("the uploaded file lost its local copy: %+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(r.FilesDir(), "song.xpj")); err != nil {
+		t.Fatal("local file deleted")
+	}
+}

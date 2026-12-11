@@ -5,6 +5,7 @@
 package fakegraph
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -63,6 +64,7 @@ type Server struct {
 	UserEmail    string
 	// Hooks for tests.
 	FailNext   map[string]int // request path prefix -> status to return once
+	Throttle   time.Duration  // pause per 16 KB of file data sent or received (demos: transfers you can watch)
 	Requests   []string       // "METHOD path" log
 	DeclineAll bool
 }
@@ -597,6 +599,20 @@ func (s *Server) items(w http.ResponseWriter, r *http.Request, rest string) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.WriteHeader(status)
+		if t := s.Throttle; t > 0 {
+			s.mu.Unlock()
+			for len(data) > 0 {
+				n := min(16<<10, len(data))
+				w.Write(data[:n])
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				data = data[n:]
+				time.Sleep(t)
+			}
+			s.mu.Lock()
+			return
+		}
 		w.Write(data)
 	case op == "content" && r.Method == "PUT":
 		data, _ := io.ReadAll(r.Body)
@@ -672,6 +688,11 @@ func (s *Server) newSession(w http.ResponseWriter, r *http.Request, parent, name
 }
 
 func (s *Server) uploadFragment(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	if t := s.Throttle; t > 0 {
+		time.Sleep(t * time.Duration(len(body)/(16<<10)+1))
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sid := strings.TrimPrefix(r.URL.Path, "/upload/")

@@ -322,6 +322,16 @@ func (r *Root) Relist(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Only what the index knew from the cloud before the walk can be called gone after it: an upload that finishes
+	// while the walk runs makes an item the walk may not have seen.
+	r.mu.Lock()
+	before := map[string]bool{}
+	for _, e := range r.ix.Entries {
+		if e.RID != "" {
+			before[e.RID] = true
+		}
+	}
+	r.mu.Unlock()
 	seen := map[string]bool{rid: true}
 	var walk func(dirRID string) error
 	walk = func(dirRID string) error {
@@ -352,7 +362,7 @@ func (r *Root) Relist(ctx context.Context) error {
 	r.mu.Lock()
 	var gone []string
 	for p, e := range r.ix.Entries {
-		if p != "" && e.RID != "" && !seen[e.RID] {
+		if p != "" && e.RID != "" && !seen[e.RID] && before[e.RID] {
 			gone = append(gone, p)
 		}
 	}

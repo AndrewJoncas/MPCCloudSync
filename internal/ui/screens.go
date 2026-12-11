@@ -767,11 +767,12 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 			break
 		}
 		ty := r.Max.Y - 100 + i*48
-		dir := "↓"
 		if t.Up {
-			dir = "↑"
+			c.iconArrowUp(r.Min.X+42, ty-5, 20, cGood)
+		} else {
+			c.iconArrowDown(r.Min.X+42, ty-5, 20, cAccent)
 		}
-		c.TextIn(image.Rect(r.Min.X+32, ty-20, r.Min.X+340, ty+10), dir+" "+filepath.Base(t.Path), 20, true, cText)
+		c.TextIn(image.Rect(r.Min.X+62, ty-20, r.Min.X+340, ty+10), filepath.Base(t.Path), 20, true, cText)
 		if t.Total > 0 {
 			progressBar(c, image.Rect(r.Min.X+350, ty-8, r.Max.X-32, ty+4), float64(t.Done)/float64(t.Total), cAccent)
 		}

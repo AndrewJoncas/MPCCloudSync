@@ -53,6 +53,7 @@ type account struct {
 }
 
 type rootRT struct {
+	mnt      sync.Mutex // the mount fields below, and mounting/unmounting one at a time
 	r        *vault.Root
 	srv      *fuse.Server
 	cancel   context.CancelFunc
@@ -509,6 +510,8 @@ func (a *App) stopRoot(rt *rootRT) {
 }
 
 func (a *App) unmount(rt *rootRT) {
+	rt.mnt.Lock()
+	defer rt.mnt.Unlock()
 	if rt.srv == nil {
 		return
 	}
@@ -523,6 +526,8 @@ func (a *App) unmount(rt *rootRT) {
 
 // mount serves a cloud or cloud-backed root at its mount point.
 func (a *App) mount(rt *rootRT) {
+	rt.mnt.Lock()
+	defer rt.mnt.Unlock()
 	s := rt.r.Spec
 	if a.fuseErr != "" {
 		rt.mountErr = a.fuseErr
@@ -563,7 +568,7 @@ func (a *App) mount(rt *rootRT) {
 	}
 }
 
-// mountInMPC mounts a root inside MPC's own mount namespace (Gen2 runs MPC in one) with the helper.
+// mountInMPC mounts a root inside MPC's own mount namespace (Gen2 runs MPC in one) with the helper (rt.mnt held).
 func (a *App) mountInMPC(rt *rootRT) {
 	dir := rt.r.Spec.MountPath
 	pid := device.MPCPid()
@@ -612,18 +617,20 @@ func (a *App) watchMPC(ctx context.Context) {
 			continue
 		}
 		a.mu.Lock()
-		var redo []*rootRT
+		var all []*rootRT
 		for _, rt := range a.roots {
-			if (rt.nsPid != 0 && rt.nsPid != pid) || rt.hidden {
-				redo = append(redo, rt)
-			}
+			all = append(all, rt)
 		}
 		a.mu.Unlock()
-		for _, rt := range redo {
-			rt.nsPid = 0
-			rt.srv = nil
-			a.mountInMPC(rt)
-			a.notify()
+		for _, rt := range all {
+			rt.mnt.Lock()
+			if (rt.nsPid != 0 && rt.nsPid != pid) || rt.hidden {
+				rt.nsPid = 0 // that namespace went with the old MPC, and its mount with it
+				rt.srv = nil
+				a.mountInMPC(rt)
+				a.notify()
+			}
+			rt.mnt.Unlock()
 		}
 	}
 }
@@ -733,8 +740,12 @@ func (a *App) Snapshot() Snapshot {
 		sp := rt.r.Spec
 		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
-			FreeUpDays: sp.FreeUpDays, Problem: rt.mountErr, Status: rt.r.Status()}
-		if rt.hidden && v.Problem == "" {
+			FreeUpDays: sp.FreeUpDays, Status: rt.r.Status()}
+		rt.mnt.Lock()
+		v.Problem = rt.mountErr
+		hidden := rt.hidden
+		rt.mnt.Unlock()
+		if hidden && v.Problem == "" {
 			v.Problem = "MPC can't see this folder (it runs in its own mount namespace)"
 		}
 		switch sp.Kind {

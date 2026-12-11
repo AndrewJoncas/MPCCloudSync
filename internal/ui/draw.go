@@ -97,7 +97,7 @@ func hasGlyph(r rune) bool {
 	return err == nil && i != 0
 }
 
-var subst = map[rune]string{'›': ">", '•': "·", '…': "...", '→': "->", '–': "-", '—': "-"}
+var subst = map[rune]string{'›': ">", '•': "·", '…': "...", '→': "->", '–': "-", '—': "-", '↑': "^", '↓': "v"}
 
 func fixText(s string) string {
 	var b strings.Builder
