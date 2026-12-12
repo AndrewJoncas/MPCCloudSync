@@ -151,6 +151,22 @@ func Drives() []Drive {
 	return out
 }
 
+// IsSystemPath reports paths on the MPC's own storage, by where it is mounted: Akai's partitions under /media (internal
+// storage included), the Gen2 NVMe, /sdcard and /data. Version 1 keeps cloud files and synced folders off all of them.
+func IsSystemPath(p string) bool {
+	p = filepath.Clean(p)
+	for _, pre := range []string{"/nvme", "/sdcard", "/data"} {
+		if p == pre || strings.HasPrefix(p, pre+"/") {
+			return true
+		}
+	}
+	if rest, ok := strings.CutPrefix(p, MediaDir+"/"); ok {
+		top, _, _ := strings.Cut(rest, "/")
+		return strings.HasPrefix(top, "az01-") || strings.HasPrefix(top, "acvs-")
+	}
+	return false
+}
+
 // DocumentsDir is where MPC's browser starts on a drive: "<drive>/MPC Documents" (or "Force Documents") on internal
 // storage when it exists, else the drive itself.
 func DocumentsDir(d Drive) string {

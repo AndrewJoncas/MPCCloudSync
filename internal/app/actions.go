@@ -214,19 +214,58 @@ func (a *App) RemoveAccount(id string) error {
 
 // ---- storage ----
 
-// Drives lists where cloud files can live.
+// ErrInternal: version 1 works on SD cards and external drives only, never the MPC's own internal drive.
+var ErrInternal = errors.New("this version works on SD cards and external drives only, not the MPC's internal drive")
+
+// Drives lists the drives MPC Cloud may use: SD cards and external drives that can be written to.
 func (a *App) Drives() []device.Drive {
 	var out []device.Drive
 	for _, d := range device.Drives() {
-		if !d.ReadOnly {
+		if !d.ReadOnly && !d.Internal && !device.IsSystemPath(d.Path) {
 			out = append(out, d)
 		}
 	}
 	return out
 }
 
+// isInternal reports whether p is on the MPC's own storage.
+func (a *App) isInternal(p string) bool {
+	if p == "" {
+		return false
+	}
+	if device.IsSystemPath(p) {
+		return true
+	}
+	mr := a.mountRoot(p)
+	for _, d := range device.Drives() {
+		if d.Path == mr {
+			return d.Internal
+		}
+	}
+	return false
+}
+
+// external returns the SD card or external drive p is on.
+func (a *App) external(p string) (device.Drive, error) {
+	if a.isInternal(p) {
+		return device.Drive{}, ErrInternal
+	}
+	mr := a.mountRoot(p)
+	for _, d := range a.Drives() {
+		if d.Path == mr {
+			return d, nil
+		}
+	}
+	return device.Drive{}, errors.New("that isn't on an SD card or external drive that's connected and writable")
+}
+
 // SetStorageDrive picks the drive for downloaded cloud files and the Cloud folder. Only before any cloud folder exists.
 func (a *App) SetStorageDrive(p string) error {
+	if d, err := a.external(p); err != nil {
+		return err
+	} else if d.Path != p {
+		return errors.New("choose the drive itself")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, s := range a.cfg.Roots {
@@ -244,6 +283,9 @@ func (a *App) SetStorageDrive(p string) error {
 func (a *App) cloudDir() (string, error) {
 	if a.cfg.StorageDrive == "" {
 		return "", errors.New("choose a drive for cloud files first")
+	}
+	if a.isInternal(a.cfg.StorageDrive) {
+		return "", ErrInternal
 	}
 	for _, d := range device.Drives() {
 		if d.Path == a.cfg.StorageDrive {
@@ -307,9 +349,12 @@ func (a *App) ListLocalFolders(p string) ([]LocalFolder, error) {
 	var out []LocalFolder
 	if p == "" {
 		for _, d := range a.Drives() {
-			out = append(out, LocalFolder{Name: d.Label, Path: device.DocumentsDir(d)})
+			out = append(out, LocalFolder{Name: d.Label, Path: d.Path})
 		}
 		return out, nil
+	}
+	if _, err := a.external(p); err != nil {
+		return nil, err
 	}
 	ents, err := os.ReadDir(p)
 	if err != nil {
@@ -413,6 +458,9 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 	fi, err := os.Stat(local)
 	if err != nil || !fi.IsDir() {
 		return errors.New("that folder isn't there")
+	}
+	if _, err := a.external(local); err != nil {
+		return err
 	}
 	mr := a.mountRoot(local)
 	if kind == vault.KindCloudBacked {

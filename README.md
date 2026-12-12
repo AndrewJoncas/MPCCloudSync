@@ -2,8 +2,8 @@
 
 OneDrive on a standalone Akai MPC (Live/One/X/Key, Force), as a startup addin with its own **Cloud** tile in MENU.
 
-- **Cloud folders in the browser.** Pick OneDrive folders. They show up in the MPC's normal browser (*drive → Cloud →
-  OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it. Saving into one uploads.
+- **Cloud folders in the browser.** Pick OneDrive folders. They show up in the MPC's normal browser (*SD card or external
+  drive → Cloud → OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it. Saving into one uploads.
 - **Working folders kept in the cloud,** chosen per folder:
   - **Keep backed up:** the folder stays as it is, and changes are copied up as they happen.
   - **Cloud-backed:** the folder stays in the same place, but files not opened for N days (30 by default) leave the MPC
@@ -102,6 +102,10 @@ All of the above ran in emulation, not on an MPC. Things to check on a device fi
 
 ## Limits (v0.1)
 
+- **SD cards and external drives only.** Cloud files, the Cloud folder and synced folders never touch the MPC's own
+  storage: Akai's partitions under `/media` (`az01-*`, `acvs-*`, internal storage included), the Gen2 NVMe, `/sdcard`
+  and `/data`. That storage isn't offered, can't be chosen, and a folder set up there by an earlier build waits,
+  untouched. An SSD you fitted yourself in a Live or X counts as an external drive.
 - OneDrive only. Google Drive needs a different sign-in: Google's TV and device flow only grants access to files the
   app created itself. The provider layer (`internal/cloud`) is ready for a second provider.
 - A whole file downloads when opened; there's no streaming. Downloads are resumable and their content is checked.

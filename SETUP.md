@@ -54,11 +54,13 @@ Pick one:
    (Live/Live II, One, X, Key 61/37) and Force. You can install it with the Plugin Manager, the installer app, or by
    unzipping it and running `sh install.sh` on the MPC. MPC restarts.
 2. **MENU → Cloud.**
-   - The first time, it asks which drive should hold cloud files. An SSD or SD card is best.
+   - The first time, it asks which drive should hold cloud files. This version uses **SD cards and external drives
+     only** (USB drives, or an SSD you fitted yourself). The MPC's own internal drive isn't offered, and folders on it
+     can't be synced.
    - Then sign in: scan the QR code with your phone and enter the code shown.
 3. **+ Cloud folder** puts a OneDrive folder in the browser, under *your drive → Cloud → OneDrive → …*. Files download
    the first time MPC opens them, and anything you save there is uploaded.
-4. **+ MPC folder** keeps one of your own folders in the cloud. You choose how:
+4. **+ MPC folder** keeps one of your own folders on an SD card or external drive in the cloud. You choose how:
    - **Keep backed up:** the folder stays as it is, and changes are copied to *OneDrive → MPC Cloud → \<this MPC> → …*.
    - **Cloud-backed:** the folder stays in the same place in the browser, but files you haven't opened for 30 days are
      removed from the MPC once they're safely in OneDrive. They download again when opened. You can change the 30 days

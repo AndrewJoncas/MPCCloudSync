@@ -41,7 +41,7 @@ pkg() {   # arch goarch goarm cc
        SETUP.md NOTICE.md internal/ui/fonts/OFL-TitilliumWeb.txt "$BUILD/assets/icon.png" "$BUILD/assets/page.png" "$st/"
     python3 "$MPC_VST/tools/release_addin.py" --dir "$st" --version "$VERSION" --license MIT --repo ajoncas/mpc-cloud \
         --about "OneDrive in the MPC's browser (files download when you open them), working folders backed up or cloud-backed, and a Cloud tile in MENU with QR sign-in." \
-        --requires "MPC OS 3.10.1 for the MENU tile (other 3.x: the phone page on port 8791). FUSE in the kernel for cloud folders. Addin Restore so it comes back after a reboot on Gen2." \
+        --requires "An SD card or external drive (the internal drive is not used). MPC OS 3.10.1 for the MENU tile (other 3.x: the phone page on port 8791). FUSE in the kernel for cloud folders. Addin Restore so it comes back after a reboot on Gen2." \
         -o "$OUT"
 }
 pkg armv7 arm 7 arm-linux-gnueabihf-gcc

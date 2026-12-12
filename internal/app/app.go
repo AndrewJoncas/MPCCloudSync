@@ -421,6 +421,9 @@ func (a *App) mountRoot(p string) string {
 // driveReady: the folder's drive is connected (a card or stick may be mounted after the service starts, or be out).
 // Nothing is started, made or mounted for a folder whose drive is away, so nothing lands on the wrong file system.
 func (a *App) driveReady(s vault.Spec) bool {
+	if a.isInternal(s.Drive) || a.isInternal(s.StoreDir) || a.isInternal(s.LocalPath) || a.isInternal(s.MountPath) {
+		return false // the internal drive: not in version 1 (a folder set up by a test build stays put, untouched)
+	}
 	if s.Drive == "" {
 		return true
 	}
@@ -762,6 +765,10 @@ func (a *App) Snapshot() Snapshot {
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused,
 			FreeUpDays: sp.FreeUpDays, Problem: "Its drive (" + filepath.Base(sp.Drive) + ") isn't connected",
 			Status: vault.Status{State: "waiting"}}
+		if a.isInternal(sp.Drive) || a.isInternal(sp.StoreDir) || a.isInternal(sp.LocalPath) || a.isInternal(sp.MountPath) {
+			v.Problem = "On the MPC's internal drive: not supported in this version"
+			v.Status.State = "internal"
+		}
 		if sp.Kind == vault.KindBackup {
 			v.Where = BrowserPath(sp.LocalPath)
 		} else {
@@ -777,7 +784,7 @@ func (a *App) Snapshot() Snapshot {
 		return s.Roots[i].Label < s.Roots[j].Label
 	})
 	sort.Slice(s.Accounts, func(i, j int) bool { return s.Accounts[i].Label < s.Accounts[j].Label })
-	if cfg.StorageDrive != "" {
+	if cfg.StorageDrive != "" && !a.isInternal(cfg.StorageDrive) {
 		for _, d := range device.Drives() {
 			if d.Path == cfg.StorageDrive {
 				d := d

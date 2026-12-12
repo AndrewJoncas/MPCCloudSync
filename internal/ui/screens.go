@@ -169,6 +169,9 @@ func rootState(rv app.RootView) (string, color.Color) {
 	if st.State == "waiting" {
 		return "Drive not connected", cWarn
 	}
+	if st.State == "internal" {
+		return "Internal drive: not supported", cWarn
+	}
 	if rv.Problem != "" {
 		return "Not in the browser", cBad
 	}
@@ -422,11 +425,11 @@ type driveScreen struct {
 func (d *driveScreen) Title() string { return "Where should cloud files go?" }
 
 func (d *driveScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
-	y := c.Paragraph(28, body.Min.Y+50, u.w-56, "Files you open from the cloud are kept on this drive, and the Cloud folder appears on it in the browser. A big, fast drive is best (an SSD or SD card). You can change it later only while no cloud folders are set up.", 24, false, cDim, 34)
+	y := c.Paragraph(28, body.Min.Y+50, u.w-56, "Files you open from the cloud are kept on this drive, and the Cloud folder appears on it in the browser. This version uses SD cards and external drives only, never the MPC's internal drive. You can change it later only while no cloud folders are set up.", 24, false, cDim, 34)
 	y += 20
 	drives := u.App.Drives()
 	if len(drives) == 0 {
-		c.Text(28, y+30, "No drives found.", 26, true, cWarn)
+		c.Text(28, y+30, "Connect an SD card or a USB drive.", 26, true, cWarn)
 		return
 	}
 	for _, dr := range drives {
@@ -580,7 +583,7 @@ func (l *localBrowseScreen) Back(u *UI) bool {
 	}
 	parent := filepath.Dir(l.path)
 	for _, d := range u.App.Drives() {
-		if l.path == d.Path || strings.HasSuffix(l.path, "Documents") && parent == d.Path {
+		if l.path == d.Path {
 			parent = ""
 		}
 	}
@@ -597,7 +600,7 @@ func (l *localBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.
 		}
 		l.folders, l.loaded, l.loadedFor = fs, true, l.path
 	}
-	crumb := "Drives"
+	crumb := "SD cards and external drives"
 	if l.path != "" {
 		crumb = app.BrowserPath(l.path)
 	}
@@ -610,6 +613,8 @@ func (l *localBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.
 	switch {
 	case l.err != "":
 		c.Paragraph(28, view.Min.Y+50, u.w-56, l.err, 24, false, cBad, 34)
+	case len(l.folders) == 0 && l.path == "":
+		c.Paragraph(28, view.Min.Y+50, u.w-56, "Connect an SD card or a USB drive. This version keeps folders on SD cards and external drives in the cloud, not folders on the MPC's internal drive.", 24, false, cDim, 34)
 	case len(l.folders) == 0:
 		c.Text(28, view.Min.Y+50, "No folders in here.", 26, false, cDim)
 	default:

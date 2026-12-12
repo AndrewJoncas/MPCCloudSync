@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ajoncas/mpc-cloud/internal/device"
 	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
 	"github.com/ajoncas/mpc-cloud/internal/vault"
 )
@@ -57,6 +59,8 @@ func TestAppEndToEnd(t *testing.T) {
 	dir := filepath.Join(base, "addin")
 	drive := filepath.Join(base, "drive") // one "drive": cache, Cloud folder and the working folder
 	os.MkdirAll(drive, 0o755)
+	device.DrivesHook = func() []device.Drive { return []device.Drive{{Path: drive, Label: "SDCARD", FS: "exfat"}} }
+	defer func() { device.DrivesHook = nil }()
 
 	a, cancel := newApp(t, fg, dir, drive)
 	if s := a.Snapshot(); !s.NeedsStorage || !s.ClientIDSet {
@@ -220,4 +224,78 @@ func TestFolderWaitsForItsDrive(t *testing.T) {
 		s := a.Snapshot()
 		return len(s.Roots) == 1 && s.Roots[0].Status.State != "waiting"
 	})
+}
+
+// Version 1 stays off the MPC's internal drive: it isn't offered, can't be chosen, and a folder set up there waits.
+func TestInternalDriveRefused(t *testing.T) {
+	fg := fakegraph.New()
+	fg.Start()
+	defer fg.Close()
+	base := t.TempDir()
+	internal := filepath.Join(base, "az01-internal")
+	card := filepath.Join(base, "SDCARD")
+	for _, d := range []string{filepath.Join(internal, "MPC Documents", "Projects"), filepath.Join(card, "Projects")} {
+		os.MkdirAll(d, 0o755)
+	}
+	device.DrivesHook = func() []device.Drive {
+		return []device.Drive{{Path: card, Label: "SDCARD", FS: "exfat"}, {Path: internal, Label: "Internal", FS: "ext4", Internal: true}}
+	}
+	defer func() { device.DrivesHook = nil }()
+	mr := func(p string) string {
+		for _, d := range []string{internal, card} {
+			if p == d || strings.HasPrefix(p, d+"/") {
+				return d
+			}
+		}
+		return base
+	}
+	dir := filepath.Join(base, "addin")
+	os.MkdirAll(dir, 0o755)
+	cfg := defaultConfig()
+	cfg.Roots = []vault.Spec{{ID: "w-old", Kind: vault.KindBackup, Account: "x", Label: "Old", RemotePath: "/MPC Cloud/x/Old",
+		LocalPath: filepath.Join(internal, "MPC Documents", "Projects"), StoreDir: filepath.Join(internal, ".mpc-cloud", "roots", "w-old"), Drive: internal}}
+	saveJSON(filepath.Join(dir, "config.json"), cfg, 0o600)
+	a, err := New(Options{Dir: dir, ClientID: "t", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true, Logf: t.Logf, MountRoot: mr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.Start(ctx)
+
+	if ds := a.Drives(); len(ds) != 1 || ds[0].Path != card {
+		t.Fatalf("drives offered: %+v", ds)
+	}
+	if err := a.SetStorageDrive(internal); !errors.Is(err, ErrInternal) {
+		t.Fatalf("internal storage: %v", err)
+	}
+	if err := a.SetStorageDrive(card); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.AddWorkingFolder("x", filepath.Join(internal, "MPC Documents", "Projects"), vault.KindBackup); !errors.Is(err, ErrInternal) {
+		t.Fatalf("internal working folder: %v", err)
+	}
+	if _, err := a.ListLocalFolders(filepath.Join(internal, "MPC Documents")); !errors.Is(err, ErrInternal) {
+		t.Fatalf("browsing the internal drive: %v", err)
+	}
+	if lf, _ := a.ListLocalFolders(""); len(lf) != 1 || lf[0].Path != card {
+		t.Fatalf("drive list: %+v", lf)
+	}
+	for _, p := range []string{"/media/az01-internal/MPC Documents", "/media/az01-internal-sd/x", "/media/acvs-data", "/nvme/Synths", "/data/x"} {
+		if !device.IsSystemPath(p) {
+			t.Errorf("%s not seen as the MPC's own storage", p)
+		}
+	}
+	for _, p := range []string{"/media/SDCARD/Projects", "/media/MPC-SSD", "/media/az01x"} {
+		if device.IsSystemPath(p) {
+			t.Errorf("%s seen as the MPC's own storage", p)
+		}
+	}
+	s := a.Snapshot()
+	if len(s.Roots) != 1 || s.Roots[0].Status.State != "internal" {
+		t.Fatalf("a folder on the internal drive should wait: %+v", s.Roots)
+	}
+	if _, err := os.Stat(filepath.Join(internal, ".mpc-cloud")); !os.IsNotExist(err) {
+		t.Fatal("something was written to the internal drive")
+	}
 }

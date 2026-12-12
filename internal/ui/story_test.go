@@ -25,7 +25,6 @@ func TestStory(t *testing.T) {
 	os.MkdirAll(out, 0o755)
 	ssd, sd := "/media/MPC-SSD", "/media/SDCARD"
 	internal := "/media/az01-internal"
-	docs := filepath.Join(internal, "MPC Documents")
 	for _, d := range []string{ssd, sd, internal} {
 		os.RemoveAll(d)
 	}
@@ -43,7 +42,7 @@ func TestStory(t *testing.T) {
 		{"Projects/Night Drive/Night Drive_[ProjectData]/Bass Bounce.wav", 900000}, {"Projects/Beat Tape 4/Beat Tape 4.xpj", 30000},
 		{"Samples/Field/Rain Porch.wav", 2 << 20},
 	} {
-		p := filepath.Join(docs, f.p)
+		p := filepath.Join(sd, f.p)
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, big(f.n), 0o644)
 	}
@@ -132,11 +131,11 @@ func TestStory(t *testing.T) {
 		t.Fatal(err)
 	}
 	home()
-	push(&localBrowseScreen{path: docs})
+	push(&localBrowseScreen{path: sd})
 	shot("06-mpc-folders")
-	push(&workModeScreen{local: filepath.Join(docs, "Projects"), acct: acct.ID, label: acct.Label, mode: vault.KindCloudBacked})
+	push(&workModeScreen{local: filepath.Join(sd, "Projects"), acct: acct.ID, label: acct.Label, mode: vault.KindCloudBacked})
 	shot("07-mode")
-	if err := a.AddWorkingFolder(acct.ID, filepath.Join(docs, "Projects"), vault.KindCloudBacked); err != nil {
+	if err := a.AddWorkingFolder(acct.ID, filepath.Join(sd, "Projects"), vault.KindCloudBacked); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddWorkingFolder(acct.ID, filepath.Join(sd, "Expansions"), vault.KindBackup); err != nil {

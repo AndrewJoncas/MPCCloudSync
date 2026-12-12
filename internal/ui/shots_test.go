@@ -134,7 +134,18 @@ func TestScreens(t *testing.T) {
 		t.Fatalf("first screen: %s", topName(u))
 	}
 	save(u, "01-first-run-drive")
-	tap(u, 640, 84+50+34*3+20+48) // the first drive row
+	{ // the first drive row
+		u.Render()
+		u.mu.Lock()
+		var y int
+		for _, h := range u.hits {
+			if h.r.Dy() == 96 && y == 0 {
+				y = h.r.Min.Y + 40
+			}
+		}
+		u.mu.Unlock()
+		tap(u, 640, y)
+	}
 	if topName(u) != "home" {
 		t.Fatalf("after choosing a drive: %s", topName(u))
 	}
@@ -193,7 +204,12 @@ func TestScreens(t *testing.T) {
 	if err := a.AddCloudFolder(acct.ID, "/Samples", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.AddWorkingFolder(acct.ID, filepath.Join(internal, "MPC Documents", "Projects"), vault.KindCloudBacked); err != nil {
+	if err := a.AddWorkingFolder(acct.ID, filepath.Join(internal, "MPC Documents", "Projects"), vault.KindCloudBacked); err == nil {
+		t.Fatal("a folder on the internal drive was accepted")
+	}
+	os.MkdirAll(filepath.Join(sd, "Projects", "Night Drive"), 0o755)
+	os.WriteFile(filepath.Join(sd, "Projects", "Night Drive", "Night Drive.xpj"), []byte("p"), 0o644)
+	if err := a.AddWorkingFolder(acct.ID, filepath.Join(sd, "Projects"), vault.KindCloudBacked); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddWorkingFolder(acct.ID, filepath.Join(ssd, "Projects"), vault.KindBackup); err != nil {
