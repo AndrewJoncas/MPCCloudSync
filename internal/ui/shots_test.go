@@ -57,6 +57,8 @@ func topName(u *UI) string {
 		return "local"
 	case *workModeScreen:
 		return "workmode"
+	case *helpScreen:
+		return "help"
 	}
 	return "?"
 }
@@ -235,6 +237,12 @@ func TestScreens(t *testing.T) {
 	u.Push(&folderScreen{id: cloudID})
 	u.mu.Unlock()
 	save(u, "07-folder")
+	tap(u, 1280-58, 38)
+	if topName(u) != "help" {
+		t.Fatalf("folder help: %s", topName(u))
+	}
+	save(u, "07a-folder-help")
+	tap(u, 40, 38)
 	u.mu.Lock()
 	u.Pop()
 	u.Push(&localBrowseScreen{})
@@ -253,6 +261,36 @@ func TestScreens(t *testing.T) {
 		t.Fatalf("gear: %s", topName(u))
 	}
 	save(u, "10-settings")
+
+	// help: the header's "?" opens the screen's help page
+	tap(u, 1280-58, 38)
+	if topName(u) != "help" {
+		t.Fatalf("help button: %s", topName(u))
+	}
+	save(u, "10a-settings-help")
+	tap(u, 40, 38) // back to settings
+	if topName(u) != "settings" {
+		t.Fatalf("back from help: %s", topName(u))
+	}
+	// the "?" after Phone page explains it without flipping the switch
+	web := a.Snapshot().WebPage
+	cx := 28 + 24 + TextWidth("Phone page", 26, true) + 26
+	tap(u, cx, 84+24+108*2+31)
+	u.mu.Lock()
+	m := u.modal
+	u.mu.Unlock()
+	if m == nil || m.title != "Phone page" {
+		t.Fatalf("phone page info: %+v", m)
+	}
+	save(u, "10b-phone-page-info")
+	tap(u, 100, 700) // anywhere closes it
+	time.Sleep(200 * time.Millisecond)
+	u.mu.Lock()
+	m = u.modal
+	u.mu.Unlock()
+	if m != nil || a.Snapshot().WebPage != web {
+		t.Fatalf("info dialog: still open %v, switch flipped %v", m != nil, a.Snapshot().WebPage != web)
+	}
 	tap(u, 40, 38)       // back
 	tap(u, 1280-166, 38) // activity
 	if topName(u) != "activity" {

@@ -316,12 +316,24 @@ func (u *UI) header(c *Canvas, scr Screen, s *app.Snapshot) {
 		c.iconCloud(52, 36, 44, cAccent)
 		x = 92
 	}
-	c.TextIn(image.Rect(x, 0, u.w-420, 76), scr.Title(), 34, true, cText)
+	right := u.w - 28 // where the header's own buttons start
+	if hs, ok := scr.(helper); ok {
+		right = u.w - 104
+		if _, home := scr.(*homeScreen); home {
+			right = u.w - 304
+		}
+		hb := image.Rect(right, 6, right+92, 70)
+		helpDot(c, hb.Min.X+46, 38, 19)
+		title := scr.Title()
+		u.onTap(hb, func() { u.Push(&helpScreen{of: title, topics: hs.Help()}) })
+	}
+	titleEnd := right - 16
 	if _, ok := scr.(*homeScreen); ok {
 		// status pill, activity and settings
 		label, col := overallStatus(s)
 		pw := TextWidth(label, 22, true) + 48
-		pill := image.Rect(u.w-240-pw, 18, u.w-240, 58)
+		pill := image.Rect(right-8-pw, 18, right-8, 58)
+		titleEnd = pill.Min.X - 16
 		c.RoundRect(pill, 20, cPanel2)
 		c.Circle(pill.Min.X+20, 38, 7, col)
 		c.TextIn(image.Rect(pill.Min.X+36, 18, pill.Max.X-8, 58), label, 22, true, cText)
@@ -332,6 +344,7 @@ func (u *UI) header(c *Canvas, scr Screen, s *app.Snapshot) {
 		c.iconGear(set.Min.X+46, 38, 34, cText, cPanel)
 		u.onTap(set, func() { u.Push(&settingsScreen{}) })
 	}
+	c.TextIn(image.Rect(x, 0, titleEnd, 76), scr.Title(), 34, true, cText)
 }
 
 func overallStatus(s *app.Snapshot) (string, color.Color) {
@@ -387,7 +400,10 @@ func (u *UI) busyBar(c *Canvas, s *app.Snapshot) {
 func (u *UI) drawToast(c *Canvas) {
 	// over the header (bottom bars hold the main buttons); tap to close
 	// over the header's title, clear of the back button and the header's own buttons
-	x0, x1 := 96, u.w-232
+	x0, x1 := 96, u.w-120
+	if _, ok := u.top().(*homeScreen); ok {
+		x1 = u.w - 320
+	}
 	lines := Wrap(u.toast, x1-x0-48, 24, true)
 	h := max(64, 22+34*len(lines))
 	r := image.Rect(x0, 6, x1, 6+h)
@@ -423,12 +439,17 @@ func (u *UI) drawModal(c *Canvas) {
 	}
 	no := image.Rect(r.Max.X-440, r.Max.Y-88, r.Max.X-250, r.Max.Y-24)
 	yes := image.Rect(r.Max.X-230, r.Max.Y-88, r.Max.X-40, r.Max.Y-24)
-	u.button(c, no, m.no, false, func() {
-		u.modal = nil
-		if m.onNo != nil {
-			m.onNo()
-		}
-	})
+	if m.no != "" {
+		u.button(c, no, m.no, false, func() {
+			u.modal = nil
+			if m.onNo != nil {
+				m.onNo()
+			}
+		})
+	} else {
+		// an information dialog: a tap anywhere closes it
+		u.hits[0].action = func() { u.modal = nil }
+	}
 	col := cAccent
 	if m.danger {
 		col = cBad

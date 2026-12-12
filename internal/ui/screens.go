@@ -802,6 +802,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Keep all files on the MPC", "Download everything and never free up", keep, func(on bool) {
 			u.Do(func() error { return u.App.SetKeepLocal(id, on) }, "")
 		})
+		u.infoAfter(c, image.Rect(x0, ay, x1, ay+96), "Keep all files on the MPC", "Download everything and never free up", "Keep all files on the MPC", helpKeepAll)
 		ay += 108
 		days := rv.FreeUpDays
 		val := daysText(days)
@@ -826,6 +827,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "When a file is deleted on the MPC (OneDrive keeps it in its recycle bin)", mirror, func(on bool) {
 			u.Do(func() error { return u.App.SetMirrorDeletes(id, on) }, "")
 		})
+		u.infoAfter(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "x", "Delete from the cloud too", helpMirror)
 		ay += 108
 	}
 	stop := "Stop syncing"
@@ -862,16 +864,19 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		}
 	}
 	u.row(c, image.Rect(x0, y, x1, y+96), "Drive for cloud files", drive, "", nil, func() { u.Push(&driveScreen{}) })
+	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Drive for cloud files", "x", "Drive for cloud files", helpDrive)
 	y += 108
 	days := s.FreeUpDays
 	u.stepper(c, image.Rect(x0, y, x1, y+96), "Free up after", "Default for cloud folders", daysText(days),
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, -1, false)) }, "") },
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
+	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
 	y += 108
 	web := s.WebPage
 	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", "This screen on a phone or computer on your network", web, func(on bool) {
 		u.Do(func() error { return u.App.SetWebPage(on) }, "")
 	})
+	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Phone page", "x", "Phone page", helpPhonePage)
 	y += 108
 	u.row(c, image.Rect(x0, y, x1, y+96), "Recent activity", "Downloads, uploads, conflicts and problems", "", nil, func() { u.Push(&activityScreen{}) })
 	y += 108
