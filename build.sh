@@ -10,7 +10,7 @@
 set -eu
 cd "$(dirname "$0")"
 VERSION=${1:-0.1.0}
-CLIENT_ID=${MPC_CLOUD_CLIENT_ID:-}
+CLIENT_ID=${MPC_CLOUD_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
 MPC_VST=${MPC_VST:-../mpc-vst-plugins}
 SHIM_SRC=${SHIM_SRC:-shim}
 [ -f "$MPC_VST/tools/release_addin.py" ] || { echo "set MPC_VST to an open-mpc/mpc-vst-plugins checkout" >&2; exit 1; }

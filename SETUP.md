@@ -1,7 +1,9 @@
 # MPC Cloud: setup
 
-You only do this once. MPC Cloud signs in to OneDrive through your own Microsoft app registration, so you need its
-client ID before your first sign-in. Nothing secret goes on the MPC: the MPC is a "public client", meaning it has an ID
+The release builds have a client ID built in: the "MPC Cloud" app registered in the Joncas.net tenant
+(600696af-e1cb-49f3-8ef9-fc5d5805404a), open to personal Microsoft accounts and any work or school tenant. You only
+need this page to use your own registration instead (set `MPC_CLOUD_CLIENT_ID` when building, or `client_id` in
+config.json). MPC Cloud signs in to OneDrive through a Microsoft app registration. Nothing secret goes on the MPC: the MPC is a "public client", meaning it has an ID
 but no password.
 
 ## 1. Register the app (about 5 minutes, in a browser)
