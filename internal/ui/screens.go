@@ -872,8 +872,16 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
 	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
 	y += 108
-	web := s.WebPage
-	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", "This screen on a phone or computer on your network", web, func(on bool) {
+	web := s.WebPage || s.NoTile
+	webSub := "This screen on a phone or computer on your network"
+	if s.NoTile {
+		webSub = "Always on: this firmware has no Cloud tile"
+	}
+	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", webSub, web, func(on bool) {
+		if s.NoTile {
+			u.Info("Phone page", helpNoTile)
+			return
+		}
 		u.Do(func() error { return u.App.SetWebPage(on) }, "")
 	})
 	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Phone page", "x", "Phone page", helpPhonePage)

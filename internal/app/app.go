@@ -76,6 +76,7 @@ type App struct {
 
 	mu       sync.Mutex
 	cfg      Config
+	noTile   bool
 	accounts map[string]*account
 	roots    map[string]*rootRT
 	waiting  map[string]vault.Spec // folders whose drive isn't connected
@@ -697,6 +698,7 @@ type Snapshot struct {
 	FreeUpDays    int
 	WebPage       bool
 	WebPort       int
+	NoTile        bool // the firmware has no Cloud tile: the phone page is the only way in, so it stays on
 	ClientIDSet   bool
 	FUSEProblem   string
 	Busy          string
@@ -710,7 +712,7 @@ type Snapshot struct {
 func (a *App) Snapshot() Snapshot {
 	a.mu.Lock()
 	cfg := a.cfg
-	s := Snapshot{FreeUpDays: cfg.FreeUpDays, WebPage: cfg.WebPage, WebPort: cfg.WebPort, FUSEProblem: a.fuseErr,
+	s := Snapshot{FreeUpDays: cfg.FreeUpDays, WebPage: cfg.WebPage, WebPort: cfg.WebPort, NoTile: a.noTile, FUSEProblem: a.fuseErr,
 		Busy: a.busy, BusyDone: a.busyDone, DeviceName: cfg.DeviceName, Paused: cfg.Paused,
 		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != ""}
 	s.Activity = append(s.Activity, a.activity...)

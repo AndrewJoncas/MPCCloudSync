@@ -784,6 +784,10 @@ func (a *App) SetFreeUpDays(days int) error {
 // callback the web server registers).
 func (a *App) SetWebPage(on bool) error {
 	a.mu.Lock()
+	if a.noTile && !on {
+		a.mu.Unlock()
+		return errors.New("this firmware has no Cloud tile, so the phone page stays on: it's the way into MPC Cloud")
+	}
 	a.cfg.WebPage = on
 	err := a.saveConfig()
 	cb := a.onWeb
@@ -800,4 +804,17 @@ func (a *App) OnWebPage(f func(bool)) {
 	a.mu.Lock()
 	a.onWeb = f
 	a.mu.Unlock()
+}
+
+// SetNoTile records that the firmware has no Cloud tile in MENU. The phone page is then the only way into MPC
+// Cloud: it is turned on and can't be turned off.
+func (a *App) SetNoTile() {
+	a.mu.Lock()
+	a.noTile = true
+	cb := a.onWeb
+	a.mu.Unlock()
+	if cb != nil {
+		cb(true)
+	}
+	a.notify()
 }

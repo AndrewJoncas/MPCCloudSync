@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -291,6 +292,17 @@ func TestScreens(t *testing.T) {
 	if m != nil || a.Snapshot().WebPage != web {
 		t.Fatalf("info dialog: still open %v, switch flipped %v", m != nil, a.Snapshot().WebPage != web)
 	}
+	// no tile: the switch shows on and a tap explains instead of turning it off
+	a.SetNoTile()
+	tap(u, 600, 84+24+108*2+48)
+	u.mu.Lock()
+	m = u.modal
+	u.modal = nil
+	u.mu.Unlock()
+	if m == nil || !strings.Contains(m.text, "3.10.1") || !a.Snapshot().NoTile {
+		t.Fatalf("no-tile phone page: %+v", m)
+	}
+	save(u, "10c-settings-no-tile")
 	tap(u, 40, 38)       // back
 	tap(u, 1280-166, 38) // activity
 	if topName(u) != "activity" {

@@ -299,3 +299,30 @@ func TestInternalDriveRefused(t *testing.T) {
 		t.Fatal("something was written to the internal drive")
 	}
 }
+
+// Without a Cloud tile the phone page is the way in: it turns on and can't be turned off.
+func TestNoTileKeepsPhonePage(t *testing.T) {
+	fg := fakegraph.New()
+	fg.Start()
+	defer fg.Close()
+	dir := t.TempDir()
+	a, err := New(Options{Dir: dir, ClientID: "t", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true, Logf: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var served []bool
+	a.OnWebPage(func(on bool) { served = append(served, on) })
+	if err := a.SetWebPage(false); err != nil {
+		t.Fatal(err)
+	}
+	a.SetNoTile()
+	if s := a.Snapshot(); !s.NoTile {
+		t.Fatal("snapshot doesn't say there's no tile")
+	}
+	if err := a.SetWebPage(false); err == nil {
+		t.Fatal("the phone page was turned off with no tile")
+	}
+	if len(served) != 2 || served[1] != true {
+		t.Fatalf("phone page calls: %v", served)
+	}
+}

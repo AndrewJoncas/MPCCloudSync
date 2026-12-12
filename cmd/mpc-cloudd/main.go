@@ -105,9 +105,9 @@ func main() {
 		select {
 		case <-tileSeen:
 		case <-time.After(*tileWait):
-			if !tileInstalled(*pageDir) && !a.Snapshot().WebPage {
-				log.Printf("no MENU tile on this firmware: turning the phone page on (port %d)", snap.WebPort)
-				ws.Set(true)
+			if !tileInstalled(*pageDir) {
+				log.Printf("no MENU tile on this firmware: the phone page stays on (port %d)", snap.WebPort)
+				a.SetNoTile()
 			}
 		}
 	}()
