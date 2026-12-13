@@ -1,106 +1,64 @@
-# MPCCloudSync: setup
+# MPCCloudSync: building it yourself
 
-The release builds have a client ID built in: the "MPCCloudSync" app registered in the Joncas.net tenant
-(600696af-e1cb-49f3-8ef9-fc5d5805404a), open to personal Microsoft accounts and any work or school tenant. You only
-need this page to use your own registration instead (set `MPC_CLOUD_CLIENT_ID` when building, or `client_id` in
-config.json). MPCCloudSync signs in to OneDrive through a Microsoft app registration. Nothing secret goes on the MPC: the MPC is a "public client", meaning it has an ID
-but no password.
+To install and use MPCCloudSync, follow the setup guide at **https://mpccloudsync.joncas.me/setup.html**. This page is
+for building it from source, with your own Microsoft and Google app registrations if you want them.
 
-## 1. Register the app (about 5 minutes, in a browser)
+The release builds have both registrations built in:
 
-Microsoft's guides for this:
+| | ID | Owner |
+|---|---|---|
+| Microsoft | `600696af-e1cb-49f3-8ef9-fc5d5805404a` ("MPCCloudSync", any work or school tenant and personal accounts) | Joncas.net tenant, publisher domain joncas.me |
+| Google | in the release binaries ("MPCCloudSync", External, `drive.file`) | Google Cloud project `mpccloudsync` |
 
-- [Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)
-- [Desktop app registration](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-overview). The
-  part you need is "Allow public client flows".
-- [The device code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code). This is the
-  "enter this code" sign-in the MPC uses.
+Both are "public clients": the MPC holds an ID but no password. Google issues a client secret to
+"TVs and Limited Input devices" clients as well, which it doesn't treat as confidential on a device. Even so, it isn't
+committed to this repository: pass it when building.
 
-Steps:
+## Build
 
-1. In the Microsoft Entra admin center, go to **App registrations → New registration**.
-   - Name: `MPCCloudSync`, or anything you like.
-   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**. This lets
-     both your personal OneDrive and a work or school one sign in.
-   - Redirect URI: leave it empty.
-2. On the new app, open **Authentication**. Under **Advanced settings**, set **Allow public client flows** to **Yes**,
-   then save. Without this, the device-code sign-in fails.
-3. Open **API permissions → Add a permission → Microsoft Graph → Delegated permissions** and add:
-   - `Files.ReadWrite`
-   - `User.Read`
-   - `offline_access`
-
-   `openid` and `profile` are usually already there.
-4. Copy the **Application (client) ID** from the app's Overview page.
-
-**Work or school accounts (such as Syracuse University's):** the tenant may require an admin to approve the app
-("Need admin approval"). It may also block device-code sign-in through Conditional Access. If sign-in on the MPC says
-an admin has to approve the app, a tenant admin grants consent on the app's **API permissions** page. Personal accounts
-need none of this.
-
-## 2. Give the MPC the client ID
-
-Pick one:
-
-- **Build it in:** run `MPC_CLOUD_CLIENT_ID=<the id> ./build.sh`.
-- **Or set it on the MPC:** with SSH (Developer Mode), create `/data/mpc-addins/mpccloudsync/config.json` containing
-  `{"client_id": "<the id>"}`. If the file already exists, just add that one field. Then restart the service:
-
-  ```
-  systemctl restart mpccloudsync
-  ```
-
-## 3. Install and use
-
-1. Install the zip for your MPC. Use `-mpc-aarch64` for Gen2 (Live III, One G2, Key G2) and `-mpc-armv7` for Gen1
-   (Live/Live II, One, X, Key 61/37) and Force. You can install it with the Plugin Manager, the installer app, or by
-   unzipping it and running `sh install.sh` on the MPC. MPC restarts.
-2. **MENU → Cloud.**
-   - The first time, it asks which drive should hold cloud files. This version uses **SD cards and external drives
-     only** (USB drives, or an SSD you fitted yourself). The MPC's own internal drive isn't offered, and folders on it
-     can't be synced.
-   - Then sign in: scan the QR code with your phone and enter the code shown.
-3. **+ Cloud folder** puts a OneDrive folder in the browser, under *your drive → Cloud → OneDrive → …*. Files download
-   the first time MPC opens them, and anything you save there is uploaded.
-4. **+ MPC folder** keeps one of your own folders on an SD card or external drive in the cloud. You choose how:
-   - **Keep backed up:** the folder stays as it is, and changes are copied to *OneDrive → MPCCloudSync → \<this MPC> → …*.
-   - **Cloud-backed:** the folder stays in the same place in the browser, but files you haven't opened for 30 days are
-     removed from the MPC once they're safely in OneDrive. They download again when opened. You can change the 30 days
-     in Settings, or per folder.
-
-If a file changed both on the MPC and in OneDrive, both are kept. The MPC's version gets the name
-`name (MPC conflict <date>).ext`.
-
-**No MENU tile?** The tile needs MPC OS 3.10.1.12, the build the tile shim knows. On any other firmware, the Cloud
-screen is at `http://<the MPC's address>:8791` on a phone or computer on the same network. It turns on by itself after
-about 90 seconds. Syncing works either way.
-
-**Tile missing on MPC OS 3.10.1?** MPC should add it to MENU by itself; this is not yet checked on a device. If it
-doesn't:
-
-1. Stop MPC: `systemctl stop acvs`.
-2. Back up `/data/Settings/MPC/MPC.settings`.
-3. Add `<VALUE name="ModeMenuPage2Slot13" val="Cloud"/>` next to the other `ModeMenu` entries. Use a page and slot
-   that's free.
-4. Start MPC: `systemctl start acvs`.
-
-## 4. Removing it
-
-Run this command first. It downloads everything a cloud-backed folder keeps only in the cloud, and puts those folders
-back as plain folders. It then removes the addin.
+Needs Go 1.24, `arm-linux-gnueabihf-gcc` and `aarch64-linux-gnu-gcc` (for the C helper and the shim), and a checkout
+of [open-mpc/mpc-vst-plugins](https://github.com/open-mpc/mpc-vst-plugins) for its add-in packaging tools.
 
 ```
-sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh
+MPC_VST=/path/to/mpc-vst-plugins \
+MPCCLOUDSYNC_MS_CLIENT_ID=...          # default: the release registration above
+MPCCLOUDSYNC_GOOGLE_CLIENT_ID=... \
+MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=... \
+  ./build.sh 1.0.0
 ```
 
-Nothing is deleted from OneDrive.
+This writes `dist/MPCCloudSync-<version>-mpc-armv7.zip` (first-generation MPCs) and `...-mpc-aarch64.zip`
+(second generation). Tests: `go test -race ./...` (the FUSE tests need root and `/dev/fuse`).
 
-## Where things are
+On an MPC, `client_id`, `google_client_id` and `google_client_secret` in
+`/data/mpc-addins/mpccloudsync/config.json` override the built-in IDs. Restart with `systemctl restart mpccloudsync`.
 
-| | |
-|---|---|
-| Settings, accounts (tokens, mode 600) | `/data/mpc-addins/mpccloudsync/config.json`, `accounts/` |
-| Downloaded cloud files | `<storage drive>/.mpccloudsync/roots/<id>/files` |
-| A cloud-backed folder's files | `<its drive>/.mpccloudsync/roots/<id>/files`. Plain files, readable even with the service stopped. |
-| Log | `journalctl -u mpccloudsync` |
-| The tile | `modeslot.so` (the mode slot shim) and `/data/mpc-addins/modeslot.d/mpccloudsync.slot` |
+## Your own Microsoft registration
+
+Microsoft's guides: [Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)
+and [the device code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code).
+
+1. In the Microsoft Entra admin center: **App registrations → New registration**.
+   - Supported account types: **Any Entra ID tenant + personal Microsoft accounts**.
+   - Redirect URI: none.
+2. **Authentication → Settings**: turn on **Allow public client flows**. The QR-code sign-in fails without it.
+3. **API permissions → Add a permission → Microsoft Graph → Delegated**: `Files.ReadWrite`, `User.Read` and
+   `offline_access`.
+4. Copy the **Application (client) ID** from **Overview**.
+
+Users in other organizations can't approve a new multi-tenant app from an unverified publisher themselves: their admin
+has to, or the publisher has to be verified through the Microsoft AI Cloud Partner Program. Personal accounts aren't
+affected.
+
+## Your own Google registration
+
+Google's guide: [OAuth 2.0 for TV and limited-input device applications](https://developers.google.com/identity/protocols/oauth2/limited-input-device).
+
+1. In the Google Cloud console, create a project and enable the **Google Drive API**.
+2. **Google Auth Platform**: set up branding (app name, support email, home page and privacy policy links), audience
+   **External**, and publish it to **In production**. In Testing, sign-ins expire after 7 days.
+3. **Data Access**: add the `.../auth/drive.file` scope. It isn't a sensitive scope, so the app needs no scope review.
+4. **Clients → Create client → TVs and Limited Input devices**. Copy its client ID and secret.
+
+The device flow only allows `drive.file`, `drive.appdata` and the sign-in scopes, so with Google, MPCCloudSync works
+with the files it creates: MPC folders, under `MPCCloudSync/<device>/` in the user's Drive.

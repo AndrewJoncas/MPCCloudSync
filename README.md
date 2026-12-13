@@ -1,25 +1,31 @@
 # MPCCloudSync
 
-OneDrive on a standalone Akai MPC (Live/One/X/Key, Force), as a startup addin with its own **Cloud** tile in MENU.
+OneDrive and Google Drive on a standalone Akai MPC, as a startup add-in with its own **Cloud Sync** tile in MENU.
 
-- **Cloud folders in the browser.** Pick OneDrive folders. They show up in the MPC's normal browser (*SD card or external
-  drive → Cloud → OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it. Saving into one uploads.
-- **Working folders kept in the cloud,** chosen per folder:
+**Website, setup and user manual: https://mpccloudsync.joncas.me** · [Download](https://github.com/AndrewJoncas/MPCCloudSync/releases/latest) · [Privacy policy](https://mpccloudsync.joncas.me/privacy.html)
+
+- **Cloud folders in the browser (OneDrive).** Pick OneDrive folders. They show up in the MPC's normal browser
+  (*SD card or USB drive → Cloud → OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it.
+- **MPC folders kept in the cloud (OneDrive or Google Drive),** chosen per folder:
   - **Keep backed up:** the folder stays as it is, and changes are copied up as they happen.
   - **Cloud-backed:** the folder stays in the same place, but files not opened for N days (30 by default) leave the MPC
-    once they're safely in OneDrive. They come back the moment they're opened.
-- **Sign-in with a QR code.** The tile shows a QR code for microsoft.com/devicelogin and a code to enter. No typing on
-  the MPC. Personal and work or school accounts both work, several at once.
+    once they're safely in the cloud. They come back the moment they're opened.
+- **Sign-in with a QR code.** No typing on the MPC. Personal, work and school Microsoft accounts and any Google account,
+  several at once.
 - **Conflicts keep both.** The MPC's version is saved as `name (MPC conflict <date>).ext`.
 - **Unsupported firmware still works.** Syncing carries on, and the same screen is served as a phone page on port 8791.
+- **SD cards and USB drives only.** The MPC's internal drive is never used.
 
-Setup (the Microsoft app registration, install, removal): **[SETUP.md](SETUP.md)**.
+Google Drive is limited to MPC folders because Google's device sign-in only allows the `drive.file` scope (the app sees
+only files it created), so folders already in someone's Drive can't be listed.
+
+Building your own with your own app registrations: **[SETUP.md](SETUP.md)**. License: MIT.
 
 ## How it fits on the MPC
 
 ```
 MPC process ── LD_PRELOAD modeslot.so (open-mpc's mode slot shim, multi-tile)
-   │             ├─ MENU tile "Cloud" in a free mode slot (0x2090/0x2092/0x2099)
+   │             ├─ MENU tile "Cloud Sync" in a free mode slot (0x2090/0x2092/0x2099)
    │             ├─ page: /run/openmpc-page/slots/mpccloudsync/frame.png  ◀── drawn by mpccloudsyncd
    │             ├─ touches ──▶ /run/openmpc-page/slots/mpccloudsync/input.sock
    │             └─ at start: runs mpccloudsync-start.sh ──▶ systemd-run --unit=mpccloudsync mpccloudsyncd
@@ -27,9 +33,9 @@ MPC process ── LD_PRELOAD modeslot.so (open-mpc's mode slot shim, multi-tile
                  <drive>/Projects                   (cloud-backed: FUSE over the same path)
 
 mpccloudsyncd (Go, static)
-   accounts ── device-code sign-in, tokens (refresh rotates), Graph change feed (root delta) every 60 s
-   folders  ── index + local copies; downloads on open (resumable, QuickXorHash-checked); uploads after a
-               quiet period (small PUT or upload session, If-Match); deletes/moves/mkdirs; free-up; conflicts
+   accounts ── device-code sign-in (Microsoft, Google), tokens; change feeds (Graph root delta, Drive changes) every 60 s
+   folders  ── index + local copies; downloads on open (resumable, checked with QuickXorHash or MD5); uploads after a
+               quiet period (OneDrive: PUT or upload session, If-Match; Drive: multipart or resumable, version check); deletes/moves/mkdirs; free-up; conflicts
    UI       ── 1280×800 frames (tile) and the phone page (same frames, tap to control)
    helper   ── mpccloudsync-nsmount: mounts inside MPC's own mount namespace when MPC can't see a mount (Gen2)
 ```

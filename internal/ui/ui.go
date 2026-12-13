@@ -555,7 +555,7 @@ func RenderStill(w, h int) []byte {
 	c.Fill(c.Img.Rect, cBG)
 	c.logo(image.Rect(w/2-110, h/2-180, w/2+110, h/2+10), cAccent)
 	c.TextCenter(image.Rect(0, h/2+20, w, h/2+80), "Cloud Sync is starting…", 36, true, cText)
-	c.TextCenter(image.Rect(0, h/2+80, w, h/2+120), "If this stays, the Cloud Sync service isn't running: see the addin's SETUP.md.", 22, false, cDim)
+	c.TextCenter(image.Rect(0, h/2+80, w, h/2+120), "If this stays, the Cloud Sync service isn't running: see Troubleshooting at mpccloudsync.joncas.me/manual.html", 22, false, cDim)
 	var buf bytes.Buffer
 	png.Encode(&buf, c.Img)
 	return buf.Bytes()

@@ -190,7 +190,7 @@ func (st *settingsScreen) Help() []helpTopic {
 		{"Drive for cloud files", helpDrive},
 		{"Free up after", helpFreeUp + " This is the default; each folder can have its own."},
 		{"Phone page", helpPhonePage},
-		{"App ID", "The Microsoft app registration Cloud Sync signs in through. It's built in; SETUP.md explains how to use your own."},
+		{"App ID", "The Microsoft and Google app registrations Cloud Sync signs in through. They are built in; SETUP.md (on GitHub) explains how to use your own."},
 	}
 }
 
