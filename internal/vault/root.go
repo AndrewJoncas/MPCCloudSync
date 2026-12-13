@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
-	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
@@ -93,6 +92,8 @@ type Env struct {
 	FreeUpDays  func() int // the global default
 	Now         func() time.Time
 	QuietPeriod time.Duration // a file must be untouched this long before it is uploaded
+	// HashFile is the provider's content hash (cloud.Item.Hash's form); default OneDrive's QuickXorHash.
+	HashFile func(io.Reader) (string, error)
 }
 
 // Root is one synced folder at run time.
@@ -734,12 +735,22 @@ func (r *Root) renameLocalLocked(p, q string) {
 	os.Rename(from, to)
 }
 
-func (r *Root) localHash(p string) string {
-	f, err := os.Open(r.local(p))
+func (r *Root) localHash(p string) string { return r.hashFile(r.local(p)) }
+
+// hashFile hashes a file the way the account's cloud does ("" if it can't be read).
+func (r *Root) hashFile(file string) string {
+	f, err := os.Open(file)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
+	if r.env.HashFile != nil {
+		h, err := r.env.HashFile(f)
+		if err != nil {
+			return ""
+		}
+		return h
+	}
 	h := qxhash.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return ""
@@ -1072,7 +1083,7 @@ func (r *Root) setTransfer(p string, done, total int64, up bool) {
 }
 
 func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entry) error {
-	if onedrive.InvalidName(baseOf(rel)) {
+	if p.BadName(baseOf(rel)) {
 		r.mu.Lock()
 		e.Err = "Name not allowed in the cloud"
 		r.markDirty()

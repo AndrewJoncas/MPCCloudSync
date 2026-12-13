@@ -22,10 +22,12 @@ import (
 	"github.com/andrewjoncas/mpccloudsync/internal/web"
 )
 
-// Set at build time (-ldflags "-X main.version=... -X main.clientID=...").
+// Set at build time (-ldflags "-X main.version=... -X main.clientID=... -X main.googleID=... -X main.googleSecret=...").
 var (
-	version  = "dev"
-	clientID = ""
+	version      = "dev"
+	clientID     = ""
+	googleID     = ""
+	googleSecret = "" // Google issues one to "TVs and Limited Input devices" clients; it isn't confidential on a device
 )
 
 func main() {
@@ -46,7 +48,7 @@ func main() {
 	log.SetFlags(0)
 	log.SetPrefix("mpccloudsync: ")
 
-	opt := app.Options{Dir: *dir, ClientID: clientID, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
+	opt := app.Options{Dir: *dir, ClientID: clientID, GoogleID: googleID, GoogleSecret: googleSecret, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
 	if *demo {
 		fg := fakegraph.New()
 		fg.PendingPolls = 4

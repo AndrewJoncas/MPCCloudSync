@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
 	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/gdrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
 	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/vault"
@@ -28,16 +30,20 @@ import (
 
 // Options are fixed at start.
 type Options struct {
-	Dir        string // config.json and accounts/ (the addin's folder)
-	ClientID   string // built-in app registration; config.json's client_id wins
-	Authority  string // tests and demo: a fake sign-in server
-	Graph      string // tests and demo: a fake Graph
-	PollEvery  time.Duration
-	NoMount    bool                     // tests: no FUSE
-	MountRoot  func(path string) string // tests: where a folder's drive starts (default: from the mount table)
-	Logf       func(string, ...any)
-	NSHelper   string        // mpccloudsync-nsmount, for an MPC in its own mount namespace
-	DriveEvery time.Duration // how often to look for drives that came back (default 10 s)
+	Dir          string // config.json and accounts/ (the addin's folder)
+	ClientID     string // built-in app registration; config.json's client_id wins
+	GoogleID     string // built-in Google OAuth client; config.json's google_client_id wins
+	GoogleSecret string
+	GoogleAuth   string // tests: a fake Google sign-in server (…/device/code, …/token)
+	GoogleAPI    string // tests: a fake Drive API base
+	Authority    string // tests and demo: a fake sign-in server
+	Graph        string // tests and demo: a fake Graph
+	PollEvery    time.Duration
+	NoMount      bool                     // tests: no FUSE
+	MountRoot    func(path string) string // tests: where a folder's drive starts (default: from the mount table)
+	Logf         func(string, ...any)
+	NSHelper     string        // mpccloudsync-nsmount, for an MPC in its own mount namespace
+	DriveEvery   time.Duration // how often to look for drives that came back (default 10 s)
 }
 
 type account struct {
@@ -63,11 +69,12 @@ type rootRT struct {
 }
 
 type signIn struct {
-	code   *msauth.DeviceCode
-	state  string // "starting", "waiting", "done", "error"
-	err    string
-	who    string
-	cancel context.CancelFunc
+	provider string
+	code     *msauth.DeviceCode
+	state    string // "starting", "waiting", "done", "error"
+	err      string
+	who      string
+	cancel   context.CancelFunc
 }
 
 // App is the running service.
@@ -127,12 +134,42 @@ func (a *App) saveConfig() error {
 	return saveJSON(filepath.Join(a.opt.Dir, "config.json"), a.cfg, 0o600)
 }
 
-func (a *App) authCfg() *msauth.Config {
+func (a *App) authCfg() *msauth.Config { return a.authFor("onedrive") }
+
+// authFor is the sign-in for a provider: "onedrive" (Microsoft) or "gdrive" (Google).
+func (a *App) authFor(provider string) *msauth.Config {
+	if provider == "gdrive" {
+		id, secret := a.cfg.GoogleID, a.cfg.GoogleSecret
+		if id == "" {
+			id, secret = a.opt.GoogleID, a.opt.GoogleSecret
+		}
+		c := msauth.Google(id, secret, msauth.GoogleScopes)
+		if a.opt.GoogleAuth != "" {
+			c.DeviceURL, c.TokenURL = a.opt.GoogleAuth+"/device/code", a.opt.GoogleAuth+"/token"
+		}
+		return c
+	}
 	id := a.cfg.ClientID
 	if id == "" {
 		id = a.opt.ClientID
 	}
 	return &msauth.Config{ClientID: id, Tenant: a.cfg.Tenant, Authority: a.opt.Authority}
+}
+
+// newProvider is the cloud client for a provider, on a token source.
+func (a *App) newProvider(provider string, src *msauth.Source) cloud.Provider {
+	if provider == "gdrive" {
+		c := gdrive.New(src)
+		if a.opt.GoogleAPI != "" {
+			c.Base = a.opt.GoogleAPI
+		}
+		return c
+	}
+	c := onedrive.New(src)
+	if a.opt.Graph != "" {
+		c.Graph = a.opt.Graph
+	}
+	return c
 }
 
 func (a *App) emit(e vault.Event) {
@@ -218,7 +255,11 @@ func (a *App) accountFile(id string) string {
 
 func (a *App) addAccount(af AccountFile) *account {
 	ac := &account{file: af, state: "starting", wake: make(chan struct{}, 1)}
-	ac.src = msauth.NewSource(a.authCfg(), af.Token, func(t msauth.Token) {
+	if af.Provider == "" {
+		af.Provider = "onedrive"
+	}
+	ac.file.Provider = af.Provider
+	ac.src = msauth.NewSource(a.authFor(af.Provider), af.Token, func(t msauth.Token) {
 		a.mu.Lock()
 		ac.file.Token = t
 		f := ac.file
@@ -227,11 +268,7 @@ func (a *App) addAccount(af AccountFile) *account {
 			a.logf("saving tokens: %v", err)
 		}
 	})
-	c := onedrive.New(ac.src)
-	if a.opt.Graph != "" {
-		c.Graph = a.opt.Graph
-	}
-	ac.prov = c
+	ac.prov = a.newProvider(af.Provider, ac.src)
 	a.mu.Lock()
 	a.accounts[af.ID] = ac
 	a.mu.Unlock()
@@ -404,6 +441,15 @@ func (a *App) env(acct string) vault.Env {
 	return vault.Env{
 		Provider: a.provider(acct),
 		Emit:     a.emit,
+		HashFile: func(r io.Reader) (string, error) {
+			a.mu.Lock()
+			ac := a.accounts[acct]
+			a.mu.Unlock()
+			if ac == nil {
+				return "", errors.New("the account was removed")
+			}
+			return ac.prov.HashFile(r)
+		},
 		FreeUpDays: func() int {
 			a.mu.Lock()
 			defer a.mu.Unlock()
@@ -670,6 +716,7 @@ func newID(seed string) string {
 
 type AccountView struct {
 	ID, Label, Name, Email, DriveType string
+	Provider                          string // "onedrive" or "gdrive"
 	State, Detail                     string
 	Used, Total                       int64
 	Folders                           int
@@ -686,6 +733,7 @@ type RootView struct {
 
 type SignInView struct {
 	Code, URL, State, Err, Who string
+	Provider                   string
 	ExpiresIn                  time.Duration
 }
 
@@ -723,7 +771,7 @@ func (a *App) Snapshot() Snapshot {
 	}
 	for _, ac := range a.accounts {
 		labels[ac.file.ID] = ac.file.Label
-		s.Accounts = append(s.Accounts, AccountView{ID: ac.file.ID, Label: ac.file.Label, Name: ac.file.DisplayName,
+		s.Accounts = append(s.Accounts, AccountView{ID: ac.file.ID, Provider: ac.file.Provider, Label: ac.file.Label, Name: ac.file.DisplayName,
 			Email: ac.file.Email, DriveType: ac.file.DriveType, State: ac.state, Detail: ac.detail,
 			Used: ac.info.Used, Total: ac.info.Total, Folders: counts[ac.file.ID]})
 	}
@@ -732,7 +780,7 @@ func (a *App) Snapshot() Snapshot {
 		rts = append(rts, rt)
 	}
 	if a.sign != nil {
-		v := &SignInView{State: a.sign.state, Err: a.sign.err, Who: a.sign.who}
+		v := &SignInView{State: a.sign.state, Err: a.sign.err, Who: a.sign.who, Provider: a.sign.provider}
 		if a.sign.code != nil {
 			v.Code, v.URL = a.sign.code.UserCode, a.sign.code.VerificationURI
 			v.ExpiresIn = time.Until(a.sign.code.ExpiresAt)

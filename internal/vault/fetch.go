@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
-	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 type fetchOp struct {
@@ -109,7 +108,7 @@ func (r *Root) download(ctx context.Context, p string, e *Entry, rid string, siz
 		return fmt.Errorf("download of %s: got %d bytes, expected %d", p, pw.n, size)
 	}
 	if hash != "" {
-		if got := fileHash(part); got != hash {
+		if got := r.hashFile(part); got != hash {
 			os.Remove(part)
 			os.Remove(tagFile)
 			return fmt.Errorf("download of %s: content check failed", p)
@@ -160,19 +159,6 @@ func safeName(s string) string {
 		}
 	}
 	return string(b)
-}
-
-func fileHash(file string) string {
-	f, err := os.Open(file)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	h := qxhash.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return ""
-	}
-	return qxhash.Base64(h)
 }
 
 type progressWriter struct {

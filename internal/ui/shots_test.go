@@ -60,6 +60,8 @@ func topName(u *UI) string {
 		return "workmode"
 	case *helpScreen:
 		return "help"
+	case *providerScreen:
+		return "provider"
 	}
 	return "?"
 }
@@ -153,7 +155,7 @@ func TestScreens(t *testing.T) {
 		t.Fatalf("after choosing a drive: %s", topName(u))
 	}
 	save(u, "02-welcome")
-	// "Sign in to OneDrive"
+	// "Add an account"
 	var signY int
 	u.mu.Lock()
 	for _, h := range u.hits {
@@ -163,8 +165,13 @@ func TestScreens(t *testing.T) {
 	}
 	u.mu.Unlock()
 	tap(u, 640, signY)
+	if topName(u) != "provider" {
+		t.Fatalf("after the add-account button: %s", topName(u))
+	}
+	save(u, "02b-provider")
+	tap(u, 300, 84+200) // the OneDrive card
 	if topName(u) != "signin" {
-		t.Fatalf("after the sign-in button: %s", topName(u))
+		t.Fatalf("after choosing OneDrive: %s", topName(u))
 	}
 	waitUntil(t, "a code", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.Code != "" })
 	save(u, "03-sign-in-qr")

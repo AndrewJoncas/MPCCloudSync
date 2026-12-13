@@ -13,22 +13,24 @@ import (
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
 	"github.com/andrewjoncas/mpccloudsync/internal/device"
 	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
-	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // ---- sign-in ----
 
-// StartSignIn begins a device-code sign-in for OneDrive. The code shows in Snapshot().SignIn.
-func (a *App) StartSignIn() {
+// StartSignIn begins a device-code sign-in for "onedrive" or "gdrive". The code shows in Snapshot().SignIn.
+func (a *App) StartSignIn(provider string) {
+	if provider == "" {
+		provider = "onedrive"
+	}
 	a.CancelSignIn()
 	ctx, cancel := context.WithCancel(a.ctx)
-	st := &signIn{state: "starting", cancel: cancel}
+	st := &signIn{provider: provider, state: "starting", cancel: cancel}
 	a.mu.Lock()
 	a.sign = st
 	a.mu.Unlock()
 	a.notify()
-	cfg := a.authCfg()
+	cfg := a.authFor(provider)
 	go func() {
 		set := func(f func()) {
 			a.mu.Lock()
@@ -42,7 +44,7 @@ func (a *App) StartSignIn() {
 			msg := err.Error()
 			switch {
 			case errors.Is(err, msauth.ErrNoClient):
-				msg = "No app ID is set up yet (see SETUP.md)"
+				msg = "No app ID is set up for this service yet (see SETUP.md)"
 			case errors.Is(err, msauth.ErrDeclined):
 				msg = "Sign-in was declined"
 			case errors.Is(err, msauth.ErrExpired):
@@ -71,7 +73,7 @@ func (a *App) StartSignIn() {
 			fail(err)
 			return
 		}
-		who, err := a.finishSignIn(ctx, tok)
+		who, err := a.finishSignIn(ctx, provider, tok)
 		if err != nil {
 			fail(err)
 			return
@@ -91,13 +93,9 @@ func (a *App) CancelSignIn() {
 	a.notify()
 }
 
-func (a *App) finishSignIn(ctx context.Context, tok msauth.Token) (string, error) {
-	src := msauth.NewSource(a.authCfg(), tok, nil)
-	c := onedrive.New(src)
-	if a.opt.Graph != "" {
-		c.Graph = a.opt.Graph
-	}
-	info, err := c.Info(ctx)
+func (a *App) finishSignIn(ctx context.Context, provider string, tok msauth.Token) (string, error) {
+	src := msauth.NewSource(a.authFor(provider), tok, nil)
+	info, err := a.newProvider(provider, src).Info(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -105,7 +103,7 @@ func (a *App) finishSignIn(ctx context.Context, tok msauth.Token) (string, error
 	a.mu.Lock()
 	// the same person again: new tokens for the account they already have
 	for _, ac := range a.accounts {
-		if ac.file.UserID == info.UserID && ac.file.Provider == "onedrive" {
+		if ac.file.UserID == info.UserID && ac.file.Provider == provider {
 			ac.file.Token = tok2
 			f := ac.file
 			a.mu.Unlock()
@@ -126,8 +124,9 @@ func (a *App) finishSignIn(ctx context.Context, tok msauth.Token) (string, error
 			return info.Email, nil
 		}
 	}
-	label := a.labelFor(info)
-	af := AccountFile{ID: "od-" + newID(info.UserID), Provider: "onedrive", Label: label, UserID: info.UserID,
+	label := a.labelFor(provider, info)
+	prefix := map[string]string{"onedrive": "od-", "gdrive": "gd-"}[provider]
+	af := AccountFile{ID: prefix + newID(info.UserID), Provider: provider, Label: label, UserID: info.UserID,
 		DisplayName: info.DisplayName, Email: info.Email, DriveType: info.DriveType, Token: tok2}
 	a.mu.Unlock()
 	if err := saveJSON(a.accountFile(af.ID), af, 0o600); err != nil {
@@ -141,9 +140,11 @@ func (a *App) finishSignIn(ctx context.Context, tok msauth.Token) (string, error
 }
 
 // labelFor names an account the way its folder shows in the browser (a.mu held).
-func (a *App) labelFor(info cloud.AccountInfo) string {
+func (a *App) labelFor(provider string, info cloud.AccountInfo) string {
 	label := "OneDrive"
-	if info.DriveType == "business" {
+	if provider == "gdrive" {
+		label = "Google Drive"
+	} else if info.DriveType == "business" {
 		dom := info.Email
 		if i := strings.LastIndexByte(dom, '@'); i >= 0 {
 			dom = dom[i+1:]
@@ -215,6 +216,9 @@ func (a *App) RemoveAccount(id string) error {
 // ---- storage ----
 
 // ErrInternal: version 1 works on SD cards and external drives only, never the MPC's own internal drive.
+// ErrNoGoogleCloudFolders: Google's device sign-in only allows drive.file, which can't see folders already in a Drive.
+var ErrNoGoogleCloudFolders = errors.New("Google Drive can't show folders that were already in your Drive yet: use + MPC folder to back up your own folders")
+
 var ErrInternal = errors.New("this version works on SD cards and external drives only, not the MPC's internal drive")
 
 // Drives lists the drives Cloud Sync may use: SD cards and external drives that can be written to.
@@ -419,6 +423,10 @@ func (a *App) wakeAccount(id string) {
 func (a *App) AddCloudFolder(acct, remotePath string, keepLocal bool) error {
 	a.mu.Lock()
 	ac := a.accounts[acct]
+	if ac != nil && ac.file.Provider == "gdrive" {
+		a.mu.Unlock()
+		return ErrNoGoogleCloudFolders
+	}
 	dir, err := a.cloudDir()
 	drive := a.cfg.StorageDrive
 	for _, s := range a.cfg.Roots {

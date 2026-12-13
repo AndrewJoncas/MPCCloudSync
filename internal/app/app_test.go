@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegdrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
 	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
@@ -69,7 +70,7 @@ func TestAppEndToEnd(t *testing.T) {
 	if err := a.SetStorageDrive(drive); err != nil {
 		t.Fatal(err)
 	}
-	a.StartSignIn()
+	a.StartSignIn("onedrive")
 	waitFor(t, "a code", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.Code != "" })
 	waitFor(t, "sign-in", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "done" })
 	s := a.Snapshot()
@@ -324,5 +325,132 @@ func TestNoTileKeepsPhonePage(t *testing.T) {
 	}
 	if len(served) != 2 || served[1] != true {
 		t.Fatalf("phone page calls: %v", served)
+	}
+}
+
+// Google Drive: QR sign-in, MPC folders backed up and cloud-backed; cloud folders are refused (drive.file).
+func TestGoogleDrive(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root for FUSE")
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no FUSE")
+	}
+	vault.FetchTimeout = 20 * time.Second
+	gd := fakegdrive.New()
+	gd.PendingPolls = 1
+	gd.Start()
+	defer gd.Close()
+
+	base := t.TempDir()
+	dir := filepath.Join(base, "addin")
+	drive := filepath.Join(base, "SDCARD")
+	os.MkdirAll(drive, 0o755)
+	device.DrivesHook = func() []device.Drive { return []device.Drive{{Path: drive, Label: "SDCARD", FS: "exfat"}} }
+	defer func() { device.DrivesHook = nil }()
+	a, err := New(Options{Dir: dir, ClientID: "ms", GoogleID: "g", GoogleSecret: "gs", GoogleAuth: gd.URL(), GoogleAPI: gd.URL(),
+		PollEvery: 100 * time.Millisecond, Logf: t.Logf, MountRoot: func(string) string { return drive }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		cancel()
+		a.Stop()
+		time.Sleep(300 * time.Millisecond)
+	}()
+	if err := a.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetStorageDrive(drive); err != nil {
+		t.Fatal(err)
+	}
+
+	a.StartSignIn("gdrive")
+	waitFor(t, "a Google code", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.Code != "" })
+	if s := a.Snapshot(); s.SignIn.URL != "https://www.google.com/device" || s.SignIn.Provider != "gdrive" {
+		t.Fatalf("sign-in view: %+v", s.SignIn)
+	}
+	waitFor(t, "Google sign-in", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "done" })
+	s := a.Snapshot()
+	if len(s.Accounts) != 1 || s.Accounts[0].Provider != "gdrive" || s.Accounts[0].Label != "Google Drive" || s.Accounts[0].Email != "musician@gmail.com" {
+		t.Fatalf("accounts: %+v", s.Accounts)
+	}
+	acct := s.Accounts[0].ID
+	a.CancelSignIn()
+
+	if err := a.AddCloudFolder(acct, "/Anything", false); !errors.Is(err, ErrNoGoogleCloudFolders) {
+		t.Fatalf("a Google cloud folder: %v", err)
+	}
+
+	defer func() {
+		if t.Failed() {
+			for _, r := range a.Snapshot().Roots {
+				t.Logf("root %s %s: %+v problem=%q", r.Kind, r.Label, r.Status, r.Problem)
+			}
+			for _, e := range a.Snapshot().Activity {
+				t.Logf("event %+v", e)
+			}
+		}
+	}()
+	dev := a.Snapshot().DeviceName
+
+	// backed up: new files and changes go up
+	bk := filepath.Join(drive, "Samples")
+	os.MkdirAll(filepath.Join(bk, "Drums"), 0o755)
+	os.WriteFile(filepath.Join(bk, "Drums", "kick.wav"), []byte("KICK"), 0o644)
+	if err := a.AddWorkingFolder(acct, bk, vault.KindBackup); err != nil {
+		t.Fatal(err)
+	}
+	remote := "/MPCCloudSync/" + dev + "/Samples/Drums/kick.wav"
+	waitFor(t, "backup upload to Google Drive", func() bool { b, ok := gd.Get(remote); return ok && string(b) == "KICK" })
+	os.WriteFile(filepath.Join(bk, "Drums", "kick.wav"), []byte("KICK v2"), 0o644)
+	waitFor(t, "a change goes up", func() bool { b, _ := gd.Get(remote); return string(b) == "KICK v2" })
+
+	// cloud-backed: freed up, then read back through the browser (downloads from Drive, hash checked)
+	proj := filepath.Join(drive, "Projects")
+	os.MkdirAll(proj, 0o755)
+	os.WriteFile(filepath.Join(proj, "Song.xpj"), []byte("song"), 0o644)
+	if err := a.AddWorkingFolder(acct, proj, vault.KindCloudBacked); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "cloud-backed upload", func() bool { _, ok := gd.Get("/MPCCloudSync/" + dev + "/Projects/Song.xpj"); return ok })
+	var projID string
+	for _, r := range a.Snapshot().Roots {
+		if r.Kind == "cloudbacked" {
+			projID = r.ID
+		}
+	}
+	waitFor(t, "nothing pending", func() bool {
+		for _, r := range a.Snapshot().Roots {
+			if r.ID == projID {
+				return r.Status.Pending == 0
+			}
+		}
+		return false
+	})
+	a.FreeUpNow(projID)
+	waitFor(t, "freed up", func() bool {
+		for _, r := range a.Snapshot().Roots {
+			if r.ID == projID {
+				return r.Status.CloudOnly > 0
+			}
+		}
+		return false
+	})
+	if b, err := os.ReadFile(filepath.Join(proj, "Song.xpj")); err != nil || string(b) != "song" {
+		t.Fatalf("read back from Google Drive: %q %v", b, err)
+	}
+	// a change made in Drive reaches the MPC
+	gd.Put("/MPCCloudSync/"+dev+"/Projects/Song.xpj", []byte("song, edited elsewhere"))
+	waitFor(t, "a Drive change arrives", func() bool {
+		b, err := os.ReadFile(filepath.Join(proj, "Song.xpj"))
+		return err == nil && string(b) == "song, edited elsewhere"
+	})
+	if err := a.RemoveRoot(projID, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(proj, "Song.xpj")); err != nil || string(b) != "song, edited elsewhere" {
+		t.Fatalf("brought back: %q %v", b, err)
 	}
 }

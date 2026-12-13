@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 // TokenSource is what the client needs from msauth.Source.
@@ -86,6 +87,17 @@ func (c *Client) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (c *Client) Kind() string { return "onedrive" }
+
+// HashFile is OneDrive's QuickXorHash, base64.
+func (c *Client) HashFile(r io.Reader) (string, error) {
+	h := qxhash.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return qxhash.Base64(h), nil
+}
+
+func (c *Client) BadName(name string) bool { return invalidName(name) }
 
 const selectFields = "id,name,size,eTag,cTag,lastModifiedDateTime,fileSystemInfo,parentReference,folder,file,deleted,root"
 

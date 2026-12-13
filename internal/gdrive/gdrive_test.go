@@ -1,0 +1,189 @@
+package gdrive_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegdrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/gdrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
+)
+
+func signedIn(t *testing.T) (*fakegdrive.Server, *gdrive.Client) {
+	t.Helper()
+	fg := fakegdrive.New()
+	fg.PendingPolls = 1
+	fg.Start()
+	t.Cleanup(fg.Close)
+	cfg := msauth.Google("client", "secret", msauth.GoogleScopes)
+	cfg.DeviceURL, cfg.TokenURL = fg.URL()+"/device/code", fg.URL()+"/token"
+	ctx := context.Background()
+	dc, err := cfg.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dc.VerificationURI != "https://www.google.com/device" || dc.UserCode == "" {
+		t.Fatalf("device code: %+v", dc)
+	}
+	tok, err := cfg.Wait(ctx, dc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := gdrive.New(msauth.NewSource(cfg, tok, nil))
+	c.Base = fg.URL()
+	c.Sleep = func(context.Context, time.Duration) error { return nil }
+	return fg, c
+}
+
+func TestDrive(t *testing.T) {
+	fg, c := signedIn(t)
+	ctx := context.Background()
+
+	info, err := c.Info(ctx)
+	if err != nil || info.Email != "musician@gmail.com" || info.UserID == "" || info.Total == 0 {
+		t.Fatalf("info: %+v %v", info, err)
+	}
+	root, err := c.RootItem(ctx)
+	if err != nil || !root.Root || !root.Folder {
+		t.Fatalf("root: %+v %v", root, err)
+	}
+	cursor, err := c.LatestCursor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := c.Mkdir(ctx, root.ID, "MPCCloudSync")
+	if err != nil || !app.Folder || app.ParentID != root.ID {
+		t.Fatalf("mkdir: %+v %v", app, err)
+	}
+	if _, err := c.Mkdir(ctx, root.ID, "MPCCloudSync"); !errors.Is(err, cloud.ErrConflict) {
+		t.Fatalf("second mkdir: %v", err)
+	}
+	// more children than one list page holds
+	for _, n := range []string{"a", "b", "c", "it's"} {
+		if _, err := c.Mkdir(ctx, app.ID, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kids, err := c.Children(ctx, app.ID)
+	if err != nil || len(kids) != 4 {
+		t.Fatalf("children: %d %v", len(kids), err)
+	}
+	byPath, err := c.ItemByPath(ctx, "/MPCCloudSync/it's")
+	if err != nil || byPath.Name != "it's" {
+		t.Fatalf("by path: %+v %v", byPath, err)
+	}
+	if _, err := c.ItemByPath(ctx, "/MPCCloudSync/nope"); !errors.Is(err, cloud.ErrNotFound) {
+		t.Fatalf("missing path: %v", err)
+	}
+
+	// small upload, keeping the file's time, with the content hash Drive reports
+	small := []byte("kick drum")
+	mt := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	it, err := c.Upload(ctx, app.ID, "kick.wav", bytes.NewReader(small), int64(len(small)), mt, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := c.HashFile(bytes.NewReader(small))
+	if it.Hash != want || it.Size != int64(len(small)) || !it.ModTime.Equal(mt) || it.ParentID != app.ID {
+		t.Fatalf("upload: %+v (hash want %s)", it, want)
+	}
+	if _, err := c.Upload(ctx, app.ID, "kick.wav", bytes.NewReader(small), int64(len(small)), mt, "", "", nil); !errors.Is(err, cloud.ErrConflict) {
+		t.Fatalf("upload over an existing name: %v", err)
+	}
+
+	// big upload in chunks, then replace it
+	c.SmallUpload, c.Chunk = 1000, 256<<10
+	big := make([]byte, 700<<10)
+	rand.Read(big)
+	var last int64
+	bi, err := c.Upload(ctx, app.ID, "pad.wav", bytes.NewReader(big), int64(len(big)), time.Time{}, "", "", func(d int64) { last = d })
+	if err != nil || last != int64(len(big)) {
+		t.Fatalf("big upload: %v (progress %d)", err, last)
+	}
+	if got, _ := fg.Get("/MPCCloudSync/pad.wav"); !bytes.Equal(got, big) {
+		t.Fatal("big upload content differs")
+	}
+	big[0] ^= 0xff
+	if _, err := c.Upload(ctx, app.ID, "pad.wav", bytes.NewReader(big), int64(len(big)), time.Time{}, bi.ID, "stale-version", nil); !errors.Is(err, cloud.ErrPrecondition) {
+		t.Fatalf("replace with a stale version: %v", err)
+	}
+	bi2, err := c.Upload(ctx, app.ID, "pad.wav", bytes.NewReader(big), int64(len(big)), time.Time{}, bi.ID, bi.ETag, nil)
+	if err != nil || bi2.ID != bi.ID || bi2.ETag == bi.ETag {
+		t.Fatalf("replace: %+v %v", bi2, err)
+	}
+
+	// download from an offset
+	var buf bytes.Buffer
+	if err := c.Download(ctx, bi.ID, 1000, &buf); err != nil || !bytes.Equal(buf.Bytes(), big[1000:]) {
+		t.Fatalf("download: %v (%d bytes)", err, buf.Len())
+	}
+
+	// move and rename; a name that's taken is a conflict
+	a, _ := c.ItemByPath(ctx, "/MPCCloudSync/a")
+	mv, err := c.Move(ctx, it.ID, a.ID, "kick 2.wav", it.ETag)
+	if err != nil || mv.ParentID != a.ID || mv.Name != "kick 2.wav" {
+		t.Fatalf("move: %+v %v", mv, err)
+	}
+	if _, err := c.Move(ctx, bi.ID, a.ID, "kick 2.wav", ""); !errors.Is(err, cloud.ErrConflict) {
+		t.Fatalf("move onto a taken name: %v", err)
+	}
+
+	// changes made elsewhere show up, deletes as Deleted
+	fg.Put("/MPCCloudSync/b/snare.wav", []byte("snare"))
+	if err := c.Delete(ctx, mv.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if fg.Exists("/MPCCloudSync/a/kick 2.wav") {
+		t.Fatal("deleted file still there")
+	}
+	ch, err := c.Delta(ctx, cursor)
+	if err != nil || ch.Next == "" || ch.Reset {
+		t.Fatalf("delta: %+v %v", ch, err)
+	}
+	var sawSnare, sawDelete bool
+	for _, x := range ch.Items {
+		sawSnare = sawSnare || (x.Name == "snare.wav" && !x.Deleted)
+		sawDelete = sawDelete || (x.ID == mv.ID && x.Deleted)
+	}
+	if !sawSnare || !sawDelete {
+		t.Fatalf("delta items: snare %v delete %v", sawSnare, sawDelete)
+	}
+	if ch2, err := c.Delta(ctx, ch.Next); err != nil || len(ch2.Items) != 0 {
+		t.Fatalf("no new changes: %+v %v", ch2, err)
+	}
+	if ch3, err := c.Delta(ctx, "99999"); err != nil || !ch3.Reset {
+		t.Fatalf("bad cursor should reset: %+v %v", ch3, err)
+	}
+
+	// an expired access token is refreshed (Google keeps the refresh token)
+	fg.Expire()
+	if _, err := c.Info(ctx); err != nil {
+		t.Fatalf("after expiry: %v", err)
+	}
+	fg.RevokeAll()
+	if _, err := c.Info(ctx); !errors.Is(err, cloud.ErrAuth) {
+		t.Fatalf("after revoke: %v", err)
+	}
+}
+
+func TestDeclined(t *testing.T) {
+	fg := fakegdrive.New()
+	fg.Declined = true
+	fg.Start()
+	defer fg.Close()
+	cfg := msauth.Google("client", "secret", msauth.GoogleScopes)
+	cfg.DeviceURL, cfg.TokenURL = fg.URL()+"/device/code", fg.URL()+"/token"
+	dc, err := cfg.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.Wait(context.Background(), dc); !errors.Is(err, msauth.ErrDeclined) {
+		t.Fatalf("declined: %v", err)
+	}
+}

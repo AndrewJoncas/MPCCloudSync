@@ -101,13 +101,12 @@ func (h *homeScreen) welcome(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	c.iconCloud(cx, body.Min.Y+120, 150, cAccent)
 	c.TextCenter(image.Rect(0, body.Min.Y+200, u.w, body.Min.Y+260), "Your cloud drives, right on the MPC", 40, true, cText)
 	y := body.Min.Y + 300
-	for _, l := range Wrap("Sign in with a QR code, then pick the OneDrive folders you want in the browser. Files only download when you use them, and your own folders can be kept backed up.", 820, 24, false) {
+	for _, l := range Wrap("Sign in to OneDrive or Google Drive with a QR code. Keep your MPC folders backed up, and put OneDrive folders in the browser: files only download when you use them.", 820, 24, false) {
 		c.TextCenter(image.Rect(0, y-26, u.w, y+8), l, 24, false, cDim)
 		y += 34
 	}
 	b := image.Rect(cx-220, y+30, cx+220, y+110)
-	u.button(c, b, "Sign in to OneDrive", true, func() { u.Push(&signInScreen{}) })
-	c.TextCenter(image.Rect(0, b.Max.Y+20, u.w, b.Max.Y+60), "Google Drive is planned for a later version.", 20, false, cFaint)
+	u.button(c, b, "Add an account", true, func() { u.Push(&providerScreen{}) })
 	if !s.ClientIDSet {
 		c.TextCenter(image.Rect(0, b.Max.Y+64, u.w, b.Max.Y+100), "No Microsoft app ID is set up yet: see SETUP.md in the addin's folder.", 20, true, cWarn)
 	}
@@ -208,10 +207,23 @@ func rootState(rv app.RootView) (string, color.Color) {
 }
 
 func (u *UI) startAddCloud(s *app.Snapshot) {
-	if len(s.Accounts) == 0 {
-		u.Push(&signInScreen{})
+	var od []app.AccountView
+	for _, a := range s.Accounts {
+		if a.Provider != "gdrive" {
+			od = append(od, a)
+		}
+	}
+	if len(od) == 0 {
+		if len(s.Accounts) > 0 {
+			u.Info("Cloud folders need OneDrive", "Google only lets an app that signs in with a code like this one see the files it made itself, so Google Drive can't show folders that were already in your Drive. With Google Drive, use + MPC folder to back up your own folders. Add a OneDrive account for cloud folders.")
+			return
+		}
+		u.Push(&signInScreen{provider: "onedrive"})
 		return
 	}
+	s2 := *s
+	s2.Accounts = od
+	s = &s2
 	if s.NeedsStorage {
 		u.Push(&driveScreen{})
 		return
@@ -240,18 +252,29 @@ func (p *providerScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 	c.iconCloud(r1.Min.X+w/2, r1.Min.Y+100, 110, cAccent)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+170, r1.Max.X, r1.Min.Y+220), "OneDrive", 36, true, cText)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+222, r1.Max.X, r1.Min.Y+260), "Personal, work or school", 22, false, cDim)
-	u.onTap(r1, func() { u.Pop(); u.Push(&signInScreen{}) })
+	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+256, r1.Max.X, r1.Min.Y+290), "Cloud folders and MPC folders", 20, false, cFaint)
+	u.onTap(r1, func() { u.Pop(); u.Push(&signInScreen{provider: "onedrive"}) })
 	c.RoundRect(r2, 20, cPanel)
-	c.iconCloud(r2.Min.X+w/2, r2.Min.Y+100, 110, cLine)
-	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+170, r2.Max.X, r2.Min.Y+220), "Google Drive", 36, true, cFaint)
-	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+222, r2.Max.X, r2.Min.Y+260), "Coming in a later version", 22, false, cFaint)
+	c.iconCloud(r2.Min.X+w/2, r2.Min.Y+100, 110, cGood)
+	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+170, r2.Max.X, r2.Min.Y+220), "Google Drive", 36, true, cText)
+	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+222, r2.Max.X, r2.Min.Y+260), "Any Google account", 22, false, cDim)
+	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+256, r2.Max.X, r2.Min.Y+290), "MPC folders (backed up or cloud-backed)", 20, false, cFaint)
+	u.onTap(r2, func() { u.Pop(); u.Push(&signInScreen{provider: "gdrive"}) })
+}
+
+func providerName(p string) string {
+	if p == "gdrive" {
+		return "Google Drive"
+	}
+	return "OneDrive"
 }
 
 type signInScreen struct {
-	started bool
+	provider string // "onedrive" (default) or "gdrive"
+	started  bool
 }
 
-func (si *signInScreen) Title() string { return "Sign in to OneDrive" }
+func (si *signInScreen) Title() string { return "Sign in to " + providerName(si.provider) }
 
 func (si *signInScreen) Back(u *UI) bool {
 	u.App.CancelSignIn()
@@ -261,7 +284,7 @@ func (si *signInScreen) Back(u *UI) bool {
 func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
 	if !si.started {
 		si.started = true
-		go u.App.StartSignIn()
+		go u.App.StartSignIn(si.provider)
 	}
 	v := s.SignIn
 	if v == nil || v.State == "starting" {
@@ -294,7 +317,11 @@ func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 			u.Home()
 			snap := u.App.Snapshot()
 			for _, a := range snap.Accounts {
-				if a.Email == v.Who {
+				if a.Email == v.Who && a.Provider == v.Provider {
+					if a.Provider == "gdrive" {
+						u.Push(&localBrowseScreen{acct: a.ID})
+						return
+					}
 					if snap.NeedsStorage {
 						u.Push(&driveScreen{})
 						return
@@ -325,7 +352,11 @@ func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	c.TextCenter(code, spaced(v.Code), 62, true, cWhite)
 	y = code.Max.Y + 58
 	c.Text(x, y, "3", 30, true, cAccent)
-	y = c.Paragraph(x+40, y, w-40, "Sign in with your Microsoft account (personal, work or school) and allow access to your files.", 26, false, cText, 36)
+	step3 := "Sign in with your Microsoft account (personal, work or school) and allow access to your files."
+	if si.provider == "gdrive" {
+		step3 = "Sign in with your Google account and allow access to the files MPCCloudSync creates."
+	}
+	y = c.Paragraph(x+40, y, w-40, step3, 26, false, cText, 36)
 	left := v.ExpiresIn.Round(time.Second)
 	c.Paragraph(x+40, y+30, w-40, fmt.Sprintf("This code works for %d:%02d more. This page updates by itself when you're done.", int(left.Minutes()), int(left.Seconds())%60), 20, false, cFaint, 28)
 }
@@ -405,11 +436,11 @@ func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	}
 	bw := 300
 	if acc.State == "signin" {
-		u.button(c, image.Rect(28, body.Max.Y-100, 28+bw, body.Max.Y-28), "Sign in again", true, func() { u.Push(&signInScreen{}) })
+		u.button(c, image.Rect(28, body.Max.Y-100, 28+bw, body.Max.Y-28), "Sign in again", true, func() { u.Push(&signInScreen{provider: acc.Provider}) })
 	}
 	id := a.id
 	u.button(c, image.Rect(u.w-28-bw, body.Max.Y-100, u.w-28, body.Max.Y-28), "Sign out", false, func() {
-		u.Confirm("Sign out of "+acc.Label+"?", "Its folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from OneDrive.", "Sign out", true, func() {
+		u.Confirm("Sign out of "+acc.Label+"?", "Its folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from "+providerName(acc.Provider)+".", "Sign out", true, func() {
 			u.Do(func() error { return u.App.RemoveAccount(id) }, "Signed out")
 			u.Home()
 		})
@@ -567,6 +598,7 @@ func (r *remoteBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app
 // ---------------------------------------------------------------- browsing the MPC
 
 type localBrowseScreen struct {
+	acct      string // the account to use, if one was just signed in
 	path      string
 	loadedFor string
 	folders   []app.LocalFolder
@@ -646,10 +678,16 @@ func (l *localBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.
 	u.button(c, image.Rect(u.w-360, bar.Min.Y+16, u.w-28, bar.Max.Y-16), "Use this folder", true, func() {
 		snap := u.App.Snapshot()
 		if len(snap.Accounts) == 0 {
-			u.Push(&signInScreen{})
+			u.Push(&providerScreen{})
 			return
 		}
-		u.Push(&workModeScreen{local: path, acct: snap.Accounts[0].ID, label: snap.Accounts[0].Label})
+		pick := snap.Accounts[0]
+		for _, a := range snap.Accounts {
+			if a.ID == l.acct {
+				pick = a
+			}
+		}
+		u.Push(&workModeScreen{local: path, acct: pick.ID, label: pick.Label})
 	})
 }
 
@@ -670,8 +708,8 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		title string
 		text  string
 	}{
-		{vault.KindBackup, "Keep backed up", "The folder stays exactly as it is on the MPC. Whenever something in it changes, the change is copied to OneDrive. Nothing is ever removed from the MPC."},
-		{vault.KindCloudBacked, "Cloud-backed, frees space", fmt.Sprintf("The folder stays in the same place in the browser, but files you haven't opened for %s are removed from the MPC once they're safely in OneDrive. They download again the moment you open them.", daysText(s.FreeUpDays))},
+		{vault.KindBackup, "Keep backed up", "The folder stays exactly as it is on the MPC. Whenever something in it changes, the change is copied to the cloud. Nothing is ever removed from the MPC."},
+		{vault.KindCloudBacked, "Cloud-backed, frees space", fmt.Sprintf("The folder stays in the same place in the browser, but files you haven't opened for %s are removed from the MPC once they're safely in the cloud. They download again the moment you open them.", daysText(s.FreeUpDays))},
 	}
 	for i, cd := range cards {
 		cd := cd
@@ -765,7 +803,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, st.Detail, 20, false, cBad, 28)
 	}
 	if st.Problems > 0 {
-		c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, plural(st.Problems, "file has", "files have")+" a name OneDrive doesn't allow (\" * : < > ? / \\ |); rename to sync.", 20, false, cWarn, 28)
+		c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, plural(st.Problems, "file has", "files have")+" a name the cloud doesn't allow (\" * : < > ? / \\ |); rename to sync.", 20, false, cWarn, 28)
 	}
 	for i, t := range st.Transfers {
 		if i >= 2 {
@@ -817,27 +855,27 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, 1, true)) }, "") })
 		ay += 108
 		u.button(c, image.Rect(x0, ay, x1, ay+72), "Free up space now", false, func() {
-			u.Confirm("Free up space now?", "Every file of "+rv.Label+" that is safely in OneDrive is removed from the MPC. They stay in the browser and download again when you open them.", "Free up", false, func() {
+			u.Confirm("Free up space now?", "Every file of "+rv.Label+" that is safely in the cloud is removed from the MPC. They stay in the browser and download again when you open them.", "Free up", false, func() {
 				u.DoMsg(func() (string, error) { return "Freed up " + formatBytes(u.App.FreeUpNow(id)), nil })
 			})
 		})
 		ay += 92
 	} else {
 		mirror := rv.MirrorDeletes
-		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "When a file is deleted on the MPC (OneDrive keeps it in its recycle bin)", mirror, func(on bool) {
+		u.toggle(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "When a file is deleted on the MPC (the cloud keeps it in its recycle bin)", mirror, func(on bool) {
 			u.Do(func() error { return u.App.SetMirrorDeletes(id, on) }, "")
 		})
 		u.infoAfter(c, image.Rect(x0, ay, x1, ay+96), "Delete from the cloud too", "x", "Delete from the cloud too", helpMirror)
 		ay += 108
 	}
 	stop := "Stop syncing"
-	text := "It leaves the browser. Nothing is deleted from OneDrive."
+	text := "It leaves the browser. Nothing is deleted from the cloud."
 	switch rv.Kind {
 	case string(vault.KindCloudBacked):
 		stop = "Bring back to the MPC"
-		text = "Every file is downloaded and " + rv.Label + " becomes a plain folder on the MPC again. The copy in OneDrive stays."
+		text = "Every file is downloaded and " + rv.Label + " becomes a plain folder on the MPC again. The copy in the cloud stays."
 	case string(vault.KindBackup):
-		text = "Changes stop being copied. The backup in OneDrive stays."
+		text = "Changes stop being copied. The backup in the cloud stays."
 	}
 	u.button(c, image.Rect(x0, body.Max.Y-100, x1, body.Max.Y-28), stop, false, func() {
 		u.Confirm(stop+"?", text, stop, true, func() {

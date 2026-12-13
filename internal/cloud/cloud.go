@@ -46,7 +46,11 @@ type Changes struct {
 
 // Provider is one signed-in cloud drive.
 type Provider interface {
-	Kind() string // "onedrive"
+	Kind() string // "onedrive", "gdrive"
+	// HashFile computes a content hash in the form Item.Hash has, to compare a local file with the cloud's copy.
+	HashFile(r io.Reader) (string, error)
+	// BadName reports a name the cloud refuses (such files stay on the MPC, marked).
+	BadName(name string) bool
 	Info(ctx context.Context) (AccountInfo, error)
 	RootItem(ctx context.Context) (Item, error)
 	Item(ctx context.Context, id string) (Item, error)

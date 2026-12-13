@@ -25,7 +25,21 @@ type Config struct {
 	Scopes    string
 	Authority string // default https://login.microsoftonline.com; tests point it at a fake
 	HTTP      *http.Client
+
+	// For other device-flow providers (Google): their endpoints, and the client secret Google issues to
+	// "TVs and Limited Input devices" clients (which Google doesn't treat as confidential on a device).
+	DeviceURL, TokenURL string
+	ClientSecret        string
 }
+
+// Google is the device-flow sign-in for Google accounts.
+func Google(clientID, secret, scopes string) *Config {
+	return &Config{ClientID: clientID, ClientSecret: secret, Scopes: scopes,
+		DeviceURL: "https://oauth2.googleapis.com/device/code", TokenURL: "https://oauth2.googleapis.com/token"}
+}
+
+// GoogleScopes: the files MPCCloudSync creates, and who the account is.
+const GoogleScopes = "https://www.googleapis.com/auth/drive.file openid email profile"
 
 func (c *Config) authority() string {
 	if c.Authority != "" {
@@ -100,7 +114,15 @@ func (c *Config) post(ctx context.Context, path string, form url.Values, out any
 		return ErrNoClient
 	}
 	form.Set("client_id", c.ClientID)
+	if c.ClientSecret != "" {
+		form.Set("client_secret", c.ClientSecret)
+	}
 	u := fmt.Sprintf("%s/%s/oauth2/v2.0/%s", c.authority(), url.PathEscape(c.tenant()), path)
+	if path == "devicecode" && c.DeviceURL != "" {
+		u = c.DeviceURL
+	} else if path == "token" && c.TokenURL != "" {
+		u = c.TokenURL
+	}
 	req, err := http.NewRequestWithContext(ctx, "POST", u, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
@@ -133,6 +155,7 @@ func (c *Config) Start(ctx context.Context) (*DeviceCode, error) {
 		UserCode        string `json:"user_code"`
 		DeviceCode      string `json:"device_code"`
 		VerificationURI string `json:"verification_uri"`
+		VerificationURL string `json:"verification_url"` // Google's name for it
 		ExpiresIn       int    `json:"expires_in"`
 		Interval        int    `json:"interval"`
 		Message         string `json:"message"`
@@ -147,7 +170,13 @@ func (c *Config) Start(ctx context.Context) (*DeviceCode, error) {
 		r.ExpiresIn = 900
 	}
 	if r.VerificationURI == "" {
+		r.VerificationURI = r.VerificationURL
+	}
+	if r.VerificationURI == "" {
 		r.VerificationURI = "https://microsoft.com/devicelogin"
+		if c.DeviceURL != "" {
+			r.VerificationURI = "https://www.google.com/device"
+		}
 	}
 	return &DeviceCode{
 		UserCode: r.UserCode, DeviceCode: r.DeviceCode, VerificationURI: r.VerificationURI,
@@ -209,11 +238,11 @@ func (c *Config) Wait(ctx context.Context, dc *DeviceCode) (Token, error) {
 // Refresh trades a refresh token for new tokens. Refresh tokens rotate: keep the one returned.
 func (c *Config) Refresh(ctx context.Context, refresh string) (Token, error) {
 	var r tokenReply
-	err := c.post(ctx, "token", url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {refresh},
-		"scope":         {c.scopes()},
-	}, &r)
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
+	if c.TokenURL == "" {
+		form.Set("scope", c.scopes()) // Microsoft wants the scopes again; Google keeps the granted ones
+	}
+	err := c.post(ctx, "token", form, &r)
 	if err != nil {
 		return Token{}, err
 	}

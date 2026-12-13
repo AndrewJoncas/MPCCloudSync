@@ -2,7 +2,9 @@
 # Build the MPCCloudSync addin zips.
 #   ./build.sh [VERSION]            -> dist/MPCCloudSync-<VERSION>-mpc-armv7.zip (Gen1 MPC, Force) and ...-aarch64.zip (Gen2)
 # Environment:
-#   MPCCLOUDSYNC_MS_CLIENT_ID   your Microsoft app (client) ID, built in (SETUP.md); config.json's client_id overrides it
+#   MPCCLOUDSYNC_MS_CLIENT_ID           Microsoft app (client) ID, built in (SETUP.md); config.json's client_id overrides it
+#   MPCCLOUDSYNC_GOOGLE_CLIENT_ID       Google OAuth client ("TVs and Limited Input devices") and its secret,
+#   MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET   built in; config.json's google_client_id / google_client_secret override them
 #   MPC_VST               an open-mpc/mpc-vst-plugins checkout (tools/release_addin.py, tools/catalog_check.py)
 #   SHIM_SRC              the mode slot shim's sources (default: shim/, vendored)
 # Needs Go 1.24, arm-linux-gnueabihf-gcc and aarch64-linux-gnu-gcc (Debian/Ubuntu: gcc-arm-linux-gnueabihf
@@ -19,7 +21,10 @@ SHIM_SRC=${SHIM_SRC:-shim}
 OUT=$(pwd)/dist
 BUILD=$(pwd)/build
 mkdir -p "$OUT" "$BUILD"
-LDFLAGS="-s -w -X main.version=$VERSION -X main.clientID=$CLIENT_ID"
+GOOGLE_ID=${MPCCLOUDSYNC_GOOGLE_CLIENT_ID-}
+GOOGLE_SECRET=${MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET-}
+[ -n "$GOOGLE_ID" ] || echo "note: no MPCCLOUDSYNC_GOOGLE_CLIENT_ID: Google Drive sign-in needs google_client_id in config.json" >&2
+LDFLAGS="-s -w -X main.version=$VERSION -X main.clientID=$CLIENT_ID -X main.googleID=$GOOGLE_ID -X main.googleSecret=$GOOGLE_SECRET"
 go run ./cmd/mkassets "$BUILD/assets"
 
 pkg() {   # arch goarch goarm cc

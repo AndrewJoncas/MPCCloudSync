@@ -86,13 +86,13 @@ func (h *helpScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 // ---- what each screen says
 
 const (
-	helpStatus = "Up to date: nothing waiting. Changes waiting: edits on the MPC or in OneDrive that haven't synced yet " +
+	helpStatus = "Up to date: nothing waiting. Changes waiting: edits on the MPC or in the cloud that haven't synced yet " +
 		"(it checks about once a minute). Offline: no internet; files already on the MPC still open, and changes sync " +
 		"when it's back. Sign in again: Microsoft ended the sign-in; open the account and sign in. Drive not connected: " +
 		"the folder's SD card or drive isn't plugged in; it carries on when you plug it back in."
-	helpConflicts = "If a file changed on the MPC and in OneDrive before they synced, both are kept. OneDrive's version " +
+	helpConflicts = "If a file changed on the MPC and in the cloud before they synced, both are kept. The cloud's version " +
 		"keeps the name, and the MPC's is saved next to it as \"name (MPC conflict date time)\". Recent activity lists each one."
-	helpFreeUp = "A file you haven't opened for this long is removed from the MPC, but only once it's safely in OneDrive. " +
+	helpFreeUp = "A file you haven't opened for this long is removed from the MPC, but only once it's safely in the cloud. " +
 		"It stays in the browser with its name and size, and downloads again the moment you open it (wait for the " +
 		"download on big files). Never keeps everything on the MPC."
 	helpKeepAll = "Downloads every file of this folder to the MPC and never frees any up, so all of it works with no " +
@@ -107,15 +107,15 @@ const (
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +
 		"no cloud folders are set up."
-	helpMirror = "Off (the default): deleting a file on the MPC leaves its backup in OneDrive, so a mistake can't cost " +
-		"you the backup. On: the delete is copied too, and OneDrive keeps the file in its recycle bin for a while."
+	helpMirror = "Off (the default): deleting a file on the MPC leaves its backup in the cloud, so a mistake can't cost " +
+		"you the backup. On: the delete is copied too, and the cloud keeps the file in its recycle bin (or trash) for a while."
 )
 
 func (h *homeScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Accounts", "Each OneDrive you've signed in to: personal, work or school, side by side. Tap one to see its storage, sign in again or sign out. Add account signs in another with a QR code."},
-		{"+ Cloud folder", "Puts a OneDrive folder in the MPC's browser, under your drive › Cloud. Every file shows up straight away, but only downloads the first time you open it. Changes you make on the MPC go back to OneDrive."},
-		{"+ MPC folder", "Keeps one of your folders on an SD card or USB drive in OneDrive. Backed up copies every change up and never removes anything from the MPC. Cloud-backed also frees up space by keeping files you haven't used in the cloud only."},
+		{"Accounts", "Each OneDrive and Google Drive you've signed in to, side by side. Tap one to see its storage, sign in again or sign out. Add account signs in another with a QR code."},
+		{"+ Cloud folder", "Puts a OneDrive folder in the MPC's browser, under your drive › Cloud. Every file shows up straight away, but only downloads the first time you open it. Changes you make on the MPC go back to OneDrive. (Google Drive can't do this yet: Google only lets this kind of app see the files it made itself.)"},
+		{"+ MPC folder", "Keeps one of your folders on an SD card or USB drive in OneDrive or Google Drive. Backed up copies every change up and never removes anything from the MPC. Cloud-backed also frees up space by keeping files you haven't used in the cloud only."},
 		{"Status", helpStatus},
 		{"Conflicts", helpConflicts},
 		{"Top right", "The list icon opens Recent activity: downloads, uploads, conflicts and problems. The gear opens Settings."},
@@ -124,13 +124,14 @@ func (h *homeScreen) Help() []helpTopic {
 
 func (p *providerScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Accounts", "OneDrive works with personal Microsoft accounts and work or school accounts. Google Drive is planned for a later version."},
+		{"OneDrive", "Personal Microsoft accounts and work or school accounts. Cloud folders (OneDrive folders in the MPC's browser) and MPC folders."},
+		{"Google Drive", "Any Google account. MPC folders only: Google only lets an app that signs in with a code see the files it created, so folders already in your Drive can't be shown on the MPC."},
 	}
 }
 
 func (si *signInScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Signing in", "Scan the QR code with your phone, or type the address shown into any browser. Enter the code on screen, then sign in to Microsoft there and approve. The MPC never sees your password, and stays signed in until you sign out."},
+		{"Signing in", "Scan the QR code with your phone, or type the address shown into any browser. Enter the code on screen, then sign in there and approve. The MPC never sees your password, and stays signed in until you sign out."},
 		{"Work or school accounts", "Some organizations only let apps in that an admin has approved, or block this kind of sign-in. If Microsoft says you need admin approval, ask your IT department, or use a personal account."},
 		{"The code expired", "Codes last about 15 minutes. Go back and start again for a new one."},
 	}
@@ -138,9 +139,9 @@ func (si *signInScreen) Help() []helpTopic {
 
 func (a *accountScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Storage", "How much of this OneDrive is used, across everything in it, not only what the MPC syncs."},
+		{"Storage", "How much of this account's storage is used, across everything in it, not only what the MPC syncs."},
 		{"Sign in again", "Shown when Microsoft has ended the sign-in (a password change, say). Syncing for this account's folders waits until you do."},
-		{"Sign out", "This account's folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from OneDrive."},
+		{"Sign out", "This account's folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from the cloud."},
 	}
 }
 
@@ -159,27 +160,27 @@ func (r *remoteBrowseScreen) Help() []helpTopic {
 
 func (l *localBrowseScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Choosing an MPC folder", "Go into an SD card or USB drive and pick the folder to keep in OneDrive, such as Projects or Samples. The MPC's internal drive isn't offered in this version. Folders that already sync are marked so nothing syncs twice."},
+		{"Choosing an MPC folder", "Go into an SD card or USB drive and pick the folder to keep in the cloud, such as Projects or Samples. The MPC's internal drive isn't offered in this version. Folders that already sync are marked so nothing syncs twice."},
 	}
 }
 
 func (w *workModeScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Keep backed up", "Nothing on the MPC changes. Whenever a file in the folder changes, it's copied to OneDrive."},
-		{"Cloud-backed, frees space", "The folder stays where it is in the browser and works the same, but files you haven't opened for a while are removed from the MPC once they're safely in OneDrive, and download again when you open them."},
-		{"Where it goes", "In OneDrive it's kept under MPCCloudSync › this MPC's name › the folder's name, so several MPCs never mix their files."},
+		{"Keep backed up", "Nothing on the MPC changes. Whenever a file in the folder changes, it's copied to the cloud."},
+		{"Cloud-backed, frees space", "The folder stays where it is in the browser and works the same, but files you haven't opened for a while are removed from the MPC once they're safely in the cloud, and download again when you open them."},
+		{"Where it goes", "In the cloud it's kept under MPCCloudSync › this MPC's name › the folder's name, so several MPCs never mix their files."},
 	}
 }
 
 func (f *folderScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Sync now", "Checks OneDrive for changes straight away instead of waiting for the next check (about once a minute)."},
+		{"Sync now", "Checks the cloud for changes straight away instead of waiting for the next check (about once a minute)."},
 		{"Pause", "Stops syncing this folder until you resume. Files already on the MPC still open; changes wait."},
 		{"Keep all files on the MPC", helpKeepAll},
 		{"Free up after", helpFreeUp + " Default follows the setting in Settings."},
-		{"Free up space now", "Removes every file that's safely in OneDrive from the MPC right away, whatever the time setting."},
+		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away, whatever the time setting."},
 		{"Delete from the cloud too", helpMirror},
-		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from OneDrive. Bring back to the MPC downloads every file of a cloud-backed folder and makes it a plain folder again."},
+		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from the cloud. Bring back to the MPC downloads every file of a cloud-backed folder and makes it a plain folder again."},
 		{"Files with odd names", "OneDrive doesn't allow \" * : < > ? / \\ | in names. Files named with them stay on the MPC and are counted as can't sync until you rename them."},
 	}
 }
