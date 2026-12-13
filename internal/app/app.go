@@ -19,11 +19,11 @@ import (
 
 	"github.com/hanwen/go-fuse/v2/fuse"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/device"
-	"github.com/ajoncas/mpc-cloud/internal/msauth"
-	"github.com/ajoncas/mpc-cloud/internal/onedrive"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
+	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // Options are fixed at start.
@@ -36,7 +36,7 @@ type Options struct {
 	NoMount    bool                     // tests: no FUSE
 	MountRoot  func(path string) string // tests: where a folder's drive starts (default: from the mount table)
 	Logf       func(string, ...any)
-	NSHelper   string        // mpc-cloud-nsmount, for an MPC in its own mount namespace
+	NSHelper   string        // mpccloudsync-nsmount, for an MPC in its own mount namespace
 	DriveEvery time.Duration // how often to look for drives that came back (default 10 s)
 }
 
@@ -698,7 +698,7 @@ type Snapshot struct {
 	FreeUpDays    int
 	WebPage       bool
 	WebPort       int
-	NoTile        bool // the firmware has no Cloud tile: the phone page is the only way in, so it stays on
+	NoTile        bool // the firmware has no Cloud Sync tile: the phone page is the only way in, so it stays on
 	ClientIDSet   bool
 	FUSEProblem   string
 	Busy          string

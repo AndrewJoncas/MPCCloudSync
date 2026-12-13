@@ -10,8 +10,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/qxhash"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 type fetchOp struct {

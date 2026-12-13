@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/onedrive"
-	"github.com/ajoncas/mpc-cloud/internal/qxhash"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 type Kind string

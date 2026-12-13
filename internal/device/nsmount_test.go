@@ -14,7 +14,7 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 
-	"github.com/ajoncas/mpc-cloud/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
 )
 
 type hello struct{ fs.Inode }
@@ -29,7 +29,7 @@ func TestNSMount(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("root only")
 	}
-	helper, _ := filepath.Abs("../../helper/mpc-cloud-nsmount-amd64")
+	helper, _ := filepath.Abs("../../helper/mpccloudsync-nsmount-amd64")
 	if _, err := os.Stat(helper); err != nil {
 		t.Skip("helper not built")
 	}
@@ -65,7 +65,7 @@ func TestNSMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec := time.Second
-	srv, err := fs.Mount(fmt.Sprintf("/dev/fd/%d", fd), &hello{}, &fs.Options{EntryTimeout: &sec, MountOptions: fuse.MountOptions{Name: "mpc-cloud"}})
+	srv, err := fs.Mount(fmt.Sprintf("/dev/fd/%d", fd), &hello{}, &fs.Options{EntryTimeout: &sec, MountOptions: fuse.MountOptions{Name: "mpccloudsync"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/app"
-	"github.com/ajoncas/mpc-cloud/internal/device"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/app"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 func waitUntil(t *testing.T, what string, f func() bool) {
@@ -219,7 +219,7 @@ func TestScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, "uploads", func() bool {
-		_, ok := fg.Get("/MPC Cloud/" + a.Snapshot().DeviceName + "/Projects/Night Drive/Night Drive.xpj")
+		_, ok := fg.Get("/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Night Drive/Night Drive.xpj")
 		return ok
 	})
 	u.mu.Lock()

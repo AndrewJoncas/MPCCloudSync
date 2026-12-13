@@ -1,9 +1,9 @@
-# MPC Cloud: setup
+# MPCCloudSync: setup
 
-The release builds have a client ID built in: the "MPC Cloud" app registered in the Joncas.net tenant
+The release builds have a client ID built in: the "MPCCloudSync" app registered in the Joncas.net tenant
 (600696af-e1cb-49f3-8ef9-fc5d5805404a), open to personal Microsoft accounts and any work or school tenant. You only
 need this page to use your own registration instead (set `MPC_CLOUD_CLIENT_ID` when building, or `client_id` in
-config.json). MPC Cloud signs in to OneDrive through a Microsoft app registration. Nothing secret goes on the MPC: the MPC is a "public client", meaning it has an ID
+config.json). MPCCloudSync signs in to OneDrive through a Microsoft app registration. Nothing secret goes on the MPC: the MPC is a "public client", meaning it has an ID
 but no password.
 
 ## 1. Register the app (about 5 minutes, in a browser)
@@ -19,7 +19,7 @@ Microsoft's guides for this:
 Steps:
 
 1. In the Microsoft Entra admin center, go to **App registrations → New registration**.
-   - Name: `MPC Cloud`, or anything you like.
+   - Name: `MPCCloudSync`, or anything you like.
    - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**. This lets
      both your personal OneDrive and a work or school one sign in.
    - Redirect URI: leave it empty.
@@ -43,11 +43,11 @@ need none of this.
 Pick one:
 
 - **Build it in:** run `MPC_CLOUD_CLIENT_ID=<the id> ./build.sh`.
-- **Or set it on the MPC:** with SSH (Developer Mode), create `/data/mpc-addins/mpc-cloud/config.json` containing
+- **Or set it on the MPC:** with SSH (Developer Mode), create `/data/mpc-addins/mpccloudsync/config.json` containing
   `{"client_id": "<the id>"}`. If the file already exists, just add that one field. Then restart the service:
 
   ```
-  systemctl restart mpc-cloud
+  systemctl restart mpccloudsync
   ```
 
 ## 3. Install and use
@@ -63,7 +63,7 @@ Pick one:
 3. **+ Cloud folder** puts a OneDrive folder in the browser, under *your drive → Cloud → OneDrive → …*. Files download
    the first time MPC opens them, and anything you save there is uploaded.
 4. **+ MPC folder** keeps one of your own folders on an SD card or external drive in the cloud. You choose how:
-   - **Keep backed up:** the folder stays as it is, and changes are copied to *OneDrive → MPC Cloud → \<this MPC> → …*.
+   - **Keep backed up:** the folder stays as it is, and changes are copied to *OneDrive → MPCCloudSync → \<this MPC> → …*.
    - **Cloud-backed:** the folder stays in the same place in the browser, but files you haven't opened for 30 days are
      removed from the MPC once they're safely in OneDrive. They download again when opened. You can change the 30 days
      in Settings, or per folder.
@@ -90,7 +90,7 @@ Run this command first. It downloads everything a cloud-backed folder keeps only
 back as plain folders. It then removes the addin.
 
 ```
-sh /data/mpc-addins/mpc-cloud/uninstall-cloud.sh
+sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh
 ```
 
 Nothing is deleted from OneDrive.
@@ -99,8 +99,8 @@ Nothing is deleted from OneDrive.
 
 | | |
 |---|---|
-| Settings, accounts (tokens, mode 600) | `/data/mpc-addins/mpc-cloud/config.json`, `accounts/` |
-| Downloaded cloud files | `<storage drive>/.mpc-cloud/roots/<id>/files` |
-| A cloud-backed folder's files | `<its drive>/.mpc-cloud/roots/<id>/files`. Plain files, readable even with the service stopped. |
-| Log | `journalctl -u mpc-cloud` |
-| The tile | `modeslot.so` (the mode slot shim) and `/data/mpc-addins/modeslot.d/mpc-cloud.slot` |
+| Settings, accounts (tokens, mode 600) | `/data/mpc-addins/mpccloudsync/config.json`, `accounts/` |
+| Downloaded cloud files | `<storage drive>/.mpccloudsync/roots/<id>/files` |
+| A cloud-backed folder's files | `<its drive>/.mpccloudsync/roots/<id>/files`. Plain files, readable even with the service stopped. |
+| Log | `journalctl -u mpccloudsync` |
+| The tile | `modeslot.so` (the mode slot shim) and `/data/mpc-addins/modeslot.d/mpccloudsync.slot` |

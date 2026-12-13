@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/msauth"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
 )
 
 func signIn(t *testing.T, fg *fakegraph.Server) (*Client, *msauth.Source) {

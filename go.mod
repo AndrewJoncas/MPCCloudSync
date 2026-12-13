@@ -1,4 +1,4 @@
-module github.com/ajoncas/mpc-cloud
+module github.com/andrewjoncas/mpccloudsync
 
 go 1.24
 

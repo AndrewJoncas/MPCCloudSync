@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/device"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 func waitFor(t *testing.T, what string, f func() bool) {
@@ -109,7 +109,7 @@ func TestAppEndToEnd(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(proj, "Song", "Song.xpj")); err != nil || string(b) != "song" {
 		t.Fatalf("converted folder reads %q %v", b, err)
 	}
-	remote := "/MPC Cloud/" + a.Snapshot().DeviceName + "/Projects/Song/Song.xpj"
+	remote := "/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Song/Song.xpj"
 	defer func() {
 		if t.Failed() {
 			for _, r := range a.Snapshot().Roots {
@@ -131,7 +131,7 @@ func TestAppEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "backup upload", func() bool {
-		_, ok := fg.Get("/MPC Cloud/" + a.Snapshot().DeviceName + "/Samples Backup/vox.wav")
+		_, ok := fg.Get("/MPCCloudSync/" + a.Snapshot().DeviceName + "/Samples Backup/vox.wav")
 		return ok
 	})
 
@@ -200,8 +200,8 @@ func TestFolderWaitsForItsDrive(t *testing.T) {
 	os.MkdirAll(filepath.Join(dir), 0o755)
 	cfg := defaultConfig()
 	cfg.StorageDrive = card
-	cfg.Roots = []vault.Spec{{ID: "w-1", Kind: vault.KindBackup, Account: "nobody", Label: "Beats", RemotePath: "/MPC Cloud/x/Beats",
-		LocalPath: filepath.Join(card, "Beats"), StoreDir: filepath.Join(card, ".mpc-cloud", "roots", "w-1"), Drive: card}}
+	cfg.Roots = []vault.Spec{{ID: "w-1", Kind: vault.KindBackup, Account: "nobody", Label: "Beats", RemotePath: "/MPCCloudSync/x/Beats",
+		LocalPath: filepath.Join(card, "Beats"), StoreDir: filepath.Join(card, ".mpccloudsync", "roots", "w-1"), Drive: card}}
 	saveJSON(filepath.Join(dir, "config.json"), cfg, 0o600)
 	a, err := New(Options{Dir: dir, ClientID: "t", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true,
 		Logf: t.Logf, MountRoot: mr, DriveEvery: 50 * time.Millisecond})
@@ -252,8 +252,8 @@ func TestInternalDriveRefused(t *testing.T) {
 	dir := filepath.Join(base, "addin")
 	os.MkdirAll(dir, 0o755)
 	cfg := defaultConfig()
-	cfg.Roots = []vault.Spec{{ID: "w-old", Kind: vault.KindBackup, Account: "x", Label: "Old", RemotePath: "/MPC Cloud/x/Old",
-		LocalPath: filepath.Join(internal, "MPC Documents", "Projects"), StoreDir: filepath.Join(internal, ".mpc-cloud", "roots", "w-old"), Drive: internal}}
+	cfg.Roots = []vault.Spec{{ID: "w-old", Kind: vault.KindBackup, Account: "x", Label: "Old", RemotePath: "/MPCCloudSync/x/Old",
+		LocalPath: filepath.Join(internal, "MPC Documents", "Projects"), StoreDir: filepath.Join(internal, ".mpccloudsync", "roots", "w-old"), Drive: internal}}
 	saveJSON(filepath.Join(dir, "config.json"), cfg, 0o600)
 	a, err := New(Options{Dir: dir, ClientID: "t", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true, Logf: t.Logf, MountRoot: mr})
 	if err != nil {
@@ -295,12 +295,12 @@ func TestInternalDriveRefused(t *testing.T) {
 	if len(s.Roots) != 1 || s.Roots[0].Status.State != "internal" {
 		t.Fatalf("a folder on the internal drive should wait: %+v", s.Roots)
 	}
-	if _, err := os.Stat(filepath.Join(internal, ".mpc-cloud")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(internal, ".mpccloudsync")); !os.IsNotExist(err) {
 		t.Fatal("something was written to the internal drive")
 	}
 }
 
-// Without a Cloud tile the phone page is the way in: it turns on and can't be turned off.
+// Without a Cloud Sync tile the phone page is the way in: it turns on and can't be turned off.
 func TestNoTileKeepsPhonePage(t *testing.T) {
 	fg := fakegraph.New()
 	fg.Start()

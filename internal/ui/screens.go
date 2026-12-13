@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/app"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/app"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // ---------------------------------------------------------------- home
@@ -19,7 +19,7 @@ type homeScreen struct {
 	folders listState
 }
 
-func (h *homeScreen) Title() string { return "Cloud" }
+func (h *homeScreen) Title() string { return "Cloud Sync" }
 
 func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
 	if len(s.Accounts) == 0 {
@@ -687,7 +687,7 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		u.onTap(r, func() { w.mode = cd.kind })
 	}
 	y := body.Min.Y + 410
-	dest := w.label + " › MPC Cloud › " + s.DeviceName + " › " + filepath.Base(w.local)
+	dest := w.label + " › MPCCloudSync › " + s.DeviceName + " › " + filepath.Base(w.local)
 	c.Text(28, y, "In the cloud: "+dest, 24, false, cDim)
 	if len(s.Accounts) > 1 {
 		u.button(c, image.Rect(u.w-360, y-40, u.w-28, y+16), "Change account", false, func() {
@@ -875,7 +875,7 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	web := s.WebPage || s.NoTile
 	webSub := "This screen on a phone or computer on your network"
 	if s.NoTile {
-		webSub = "Always on: this firmware has no Cloud tile"
+		webSub = "Always on: this firmware has no Cloud Sync tile"
 	}
 	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", webSub, web, func(on bool) {
 		if s.NoTile {
@@ -894,7 +894,7 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	r := image.Rect(rx, body.Min.Y+24, u.w-28, body.Max.Y-24)
 	c.RoundRect(r, 18, cPanel)
 	yy := r.Min.Y + 50
-	c.Text(r.Min.X+28, yy, "MPC Cloud "+u.Version, 26, true, cText)
+	c.Text(r.Min.X+28, yy, "Cloud Sync "+u.Version, 26, true, cText)
 	yy += 38
 	c.Text(r.Min.X+28, yy, "This MPC: "+s.DeviceName, 22, false, cDim)
 	yy += 34

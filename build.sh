@@ -1,20 +1,20 @@
 #!/bin/sh
-# Build the MPC Cloud addin zips.
-#   ./build.sh [VERSION]            -> dist/MPC-Cloud-<VERSION>-mpc-armv7.zip (Gen1 MPC, Force) and ...-aarch64.zip (Gen2)
+# Build the MPCCloudSync addin zips.
+#   ./build.sh [VERSION]            -> dist/MPCCloudSync-<VERSION>-mpc-armv7.zip (Gen1 MPC, Force) and ...-aarch64.zip (Gen2)
 # Environment:
-#   MPC_CLOUD_CLIENT_ID   your Microsoft app (client) ID, built in (SETUP.md); config.json's client_id overrides it
+#   MPCCLOUDSYNC_MS_CLIENT_ID   your Microsoft app (client) ID, built in (SETUP.md); config.json's client_id overrides it
 #   MPC_VST               an open-mpc/mpc-vst-plugins checkout (tools/release_addin.py, tools/catalog_check.py)
 #   SHIM_SRC              the mode slot shim's sources (default: shim/, vendored)
 # Needs Go 1.24, arm-linux-gnueabihf-gcc and aarch64-linux-gnu-gcc (Debian/Ubuntu: gcc-arm-linux-gnueabihf
 # gcc-aarch64-linux-gnu), python3. Go dependencies are vendored (vendor/), so no network is needed.
 set -eu
 cd "$(dirname "$0")"
-VERSION=${1:-0.1.0}
-CLIENT_ID=${MPC_CLOUD_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
+VERSION=${1:-1.0.0}
+CLIENT_ID=${MPCCLOUDSYNC_MS_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
 MPC_VST=${MPC_VST:-../mpc-vst-plugins}
 SHIM_SRC=${SHIM_SRC:-shim}
 [ -f "$MPC_VST/tools/release_addin.py" ] || { echo "set MPC_VST to an open-mpc/mpc-vst-plugins checkout" >&2; exit 1; }
-[ -n "$CLIENT_ID" ] || echo "note: no MPC_CLOUD_CLIENT_ID; put client_id in /data/mpc-addins/mpc-cloud/config.json on the MPC (SETUP.md)" >&2
+[ -n "$CLIENT_ID" ] || echo "note: no MPCCLOUDSYNC_MS_CLIENT_ID; put client_id in /data/mpc-addins/mpccloudsync/config.json on the MPC (SETUP.md)" >&2
 
 OUT=$(pwd)/dist
 BUILD=$(pwd)/build
@@ -28,8 +28,8 @@ pkg() {   # arch goarch goarm cc
     rm -rf "$st"
     mkdir -p "$st"
     echo "== $arch"
-    CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=$goarm go build -trimpath -ldflags "$LDFLAGS" -o "$st/mpc-cloudd" ./cmd/mpc-cloudd
-    $cc -O2 -Wall -Wextra -static -s -o "$st/mpc-cloud-nsmount" helper/nsmount.c
+    CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=$goarm go build -trimpath -ldflags "$LDFLAGS" -o "$st/mpccloudsyncd" ./cmd/mpccloudsyncd
+    $cc -O2 -Wall -Wextra -static -s -o "$st/mpccloudsync-nsmount" helper/nsmount.c
     case $arch in
     aarch64) $cc -O2 -Wall -Wextra -std=gnu11 -fPIC -fvisibility=hidden -mbranch-protection=standard -shared -Wl,-z,now,-z,relro \
                  "$SHIM_SRC/modeslot.c" "$SHIM_SRC/arch_a64.c" "$SHIM_SRC/page_host.c" "$SHIM_SRC/hook.S" -o "$st/modeslot.so" ;;
@@ -37,16 +37,16 @@ pkg() {   # arch goarch goarm cc
                  "$SHIM_SRC/modeslot.c" "$SHIM_SRC/arch_a32.c" "$SHIM_SRC/hooks_a32.c" "$SHIM_SRC/page_host.c" -o "$st/modeslot.so" ;;
     esac
     ${cc%gcc}strip "$st/modeslot.so"
-    cp packaging/addin.manifest packaging/tile.slot packaging/mpc-cloud-start.sh packaging/uninstall-cloud.sh \
+    cp packaging/addin.manifest packaging/tile.slot packaging/mpccloudsync-start.sh packaging/uninstall-cloudsync.sh \
        SETUP.md NOTICE.md internal/ui/fonts/OFL-TitilliumWeb.txt "$BUILD/assets/icon.png" "$BUILD/assets/page.png" "$st/"
-    python3 "$MPC_VST/tools/release_addin.py" --dir "$st" --version "$VERSION" --license MIT --repo ajoncas/mpc-cloud \
-        --about "OneDrive in the MPC's browser (files download when you open them), working folders backed up or cloud-backed, and a Cloud tile in MENU with QR sign-in." \
+    python3 "$MPC_VST/tools/release_addin.py" --dir "$st" --version "$VERSION" --license MIT --repo AndrewJoncas/MPCCloudSync \
+        --about "OneDrive in the MPC's browser (files download when you open them), working folders backed up or cloud-backed, and a Cloud Sync tile in MENU with QR sign-in." \
         --requires "An SD card or external drive (the internal drive is not used). MPC OS 3.10.1 for the MENU tile (other 3.x: the phone page on port 8791). FUSE in the kernel for cloud folders. Addin Restore so it comes back after a reboot on Gen2." \
         -o "$OUT"
 }
 pkg armv7 arm 7 arm-linux-gnueabihf-gcc
 pkg aarch64 arm64 "" aarch64-linux-gnu-gcc
-for z in "$OUT"/MPC-Cloud-"$VERSION"-mpc-*.zip; do
-    python3 "$MPC_VST/tools/catalog_check.py" "$z" --catalog --expect-id mpc-cloud --expect-repo ajoncas/mpc-cloud
+for z in "$OUT"/MPCCloudSync-"$VERSION"-mpc-*.zip; do
+    python3 "$MPC_VST/tools/catalog_check.py" "$z" --catalog --expect-id mpccloudsync --expect-repo AndrewJoncas/MPCCloudSync
 done
 ls -la "$OUT"

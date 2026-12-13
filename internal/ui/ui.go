@@ -1,4 +1,4 @@
-// Package ui draws the Cloud tile's page (and the phone page shows the same frames). It is a small immediate-mode UI:
+// Package ui draws the Cloud Sync tile's page (and the phone page shows the same frames). It is a small immediate-mode UI:
 // each frame is drawn from the app's snapshot, buttons register hit areas, and touches from the page host arrive as
 // down / drag / up events.
 package ui
@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/app"
+	"github.com/andrewjoncas/mpccloudsync/internal/app"
 )
 
 // Screen is one page of the UI.
@@ -543,7 +543,7 @@ func plural(n int, one, many string) string {
 // RenderIcon draws the MENU tile's icon (stock icons are 70 x 70).
 func RenderIcon(size int) []byte {
 	c := newCanvas(size, size)
-	c.iconCloud(size/2, size/2-size/12, size*7/8, cAccent)
+	c.logo(image.Rect(size/16, size/16, size-size/16, size-size/16), cAccent)
 	var buf bytes.Buffer
 	png.Encode(&buf, c.Img)
 	return buf.Bytes()
@@ -553,9 +553,9 @@ func RenderIcon(size int) []byte {
 func RenderStill(w, h int) []byte {
 	c := newCanvas(w, h)
 	c.Fill(c.Img.Rect, cBG)
-	c.iconCloud(w/2, h/2-70, 160, cAccent)
-	c.TextCenter(image.Rect(0, h/2+20, w, h/2+80), "Cloud is starting…", 36, true, cText)
-	c.TextCenter(image.Rect(0, h/2+80, w, h/2+120), "If this stays, the Cloud service isn't running: see the addin's SETUP.md.", 22, false, cDim)
+	c.logo(image.Rect(w/2-110, h/2-180, w/2+110, h/2+10), cAccent)
+	c.TextCenter(image.Rect(0, h/2+20, w, h/2+80), "Cloud Sync is starting…", 36, true, cText)
+	c.TextCenter(image.Rect(0, h/2+80, w, h/2+120), "If this stays, the Cloud Sync service isn't running: see the addin's SETUP.md.", 22, false, cDim)
 	var buf bytes.Buffer
 	png.Encode(&buf, c.Img)
 	return buf.Bytes()

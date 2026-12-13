@@ -1,5 +1,5 @@
-// mpc-cloudd: the MPC Cloud daemon. It keeps OneDrive folders in the MPC's browser (downloaded when used), keeps
-// working folders backed up or cloud-backed, and draws the Cloud tile's page in MENU (and the phone page).
+// mpccloudsyncd: the MPCCloudSync daemon. It keeps OneDrive folders in the MPC's browser (downloaded when used), keeps
+// working folders backed up or cloud-backed, and draws the Cloud Sync tile's page in MENU (and the phone page).
 package main
 
 import (
@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/app"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/ui"
-	"github.com/ajoncas/mpc-cloud/internal/web"
+	"github.com/andrewjoncas/mpccloudsync/internal/app"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/ui"
+	"github.com/andrewjoncas/mpccloudsync/internal/web"
 )
 
 // Set at build time (-ldflags "-X main.version=... -X main.clientID=...").
@@ -32,7 +32,7 @@ func main() {
 	exe, _ := os.Executable()
 	exeDir := filepath.Dir(exe)
 	dir := flag.String("dir", exeDir, "the addin's folder: config.json, accounts/")
-	pageDir := flag.String("page-dir", "/run/openmpc-page/slots/mpc-cloud", "the MENU tile's page folder (frame.png, input.sock)")
+	pageDir := flag.String("page-dir", "/run/openmpc-page/slots/mpccloudsync", "the MENU tile's page folder (frame.png, input.sock)")
 	demo := flag.Bool("demo", false, "run against a built-in fake OneDrive (try the UI without an account)")
 	webOn := flag.Bool("web", false, "serve the phone page whatever the setting says")
 	restore := flag.Bool("restore", false, "bring every cloud-backed folder back to a plain folder, unmount, and exit (before an uninstall)")
@@ -44,9 +44,9 @@ func main() {
 		return
 	}
 	log.SetFlags(0)
-	log.SetPrefix("mpc-cloud: ")
+	log.SetPrefix("mpccloudsync: ")
 
-	opt := app.Options{Dir: *dir, ClientID: clientID, NSHelper: filepath.Join(exeDir, "mpc-cloud-nsmount")}
+	opt := app.Options{Dir: *dir, ClientID: clientID, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
 	if *demo {
 		fg := fakegraph.New()
 		fg.PendingPolls = 4

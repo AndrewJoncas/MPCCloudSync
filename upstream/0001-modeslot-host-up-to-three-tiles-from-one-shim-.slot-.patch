@@ -43,10 +43,10 @@ index 15745cc..b3828f8 100644
 +  `key=value` lines, sorted by file name:
 +  ```
 +  name=Cloud
-+  page_dir=/run/openmpc-page/slots/mpc-cloud
-+  icon=/data/mpc-addins/mpc-cloud/icon.png
-+  page=/data/mpc-addins/mpc-cloud/page.png
-+  start=/data/mpc-addins/mpc-cloud/start.sh
++  page_dir=/run/openmpc-page/slots/mpccloudsync
++  icon=/data/mpc-addins/mpccloudsync/icon.png
++  page=/data/mpc-addins/mpccloudsync/page.png
++  start=/data/mpc-addins/mpccloudsync/start.sh
 +  ```
 +  `name` and an absolute `page_dir` (under 90 characters) are required. An addin can also ship the same file as
 +  `tile.slot` beside its own copy of this library, which that copy reads first (so the tile is there on the first MPC
@@ -1167,7 +1167,7 @@ index 4b2a26a..4f0306e 100644
 +        CHECK(mkdtemp(sdir) != NULL, "slots dir");
 +        snprintf(f, sizeof f, "%s/b-cloud.slot", sdir);
 +        FILE *fp = fopen(f, "w");
-+        fprintf(fp, "# a comment\nname=Cloud\npage_dir=/run/openmpc-page/slots/mpc-cloud\nicon=/x/icon.png\nstart=/x/start.sh\n");
++        fprintf(fp, "# a comment\nname=Cloud\npage_dir=/run/openmpc-page/slots/mpccloudsync\nicon=/x/icon.png\nstart=/x/start.sh\n");
 +        fclose(fp);
 +        snprintf(f, sizeof f, "%s/a-other.slot", sdir);
 +        fp = fopen(f, "w");

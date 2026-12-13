@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ajoncas/mpc-cloud/internal/msauth"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // Config is the saved setup (config.json in the addin's folder).

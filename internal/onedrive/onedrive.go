@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
 )
 
 // TokenSource is what the client needs from msauth.Source.

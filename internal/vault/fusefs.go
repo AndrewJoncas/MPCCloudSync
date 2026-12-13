@@ -13,7 +13,7 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
 )
 
 // FetchTimeout bounds a download started by an open() from MPC.
@@ -305,8 +305,8 @@ func (r *Root) mountOptions() *fs.Options {
 		NegativeTimeout: &zero,
 		MountOptions: fuse.MountOptions{
 			AllowOther:    true,
-			FsName:        "mpc-cloud",
-			Name:          "mpc-cloud",
+			FsName:        "mpccloudsync",
+			Name:          "mpccloudsync",
 			DirectMount:   true,
 			MaxWrite:      128 << 10,
 			DisableXAttrs: true,

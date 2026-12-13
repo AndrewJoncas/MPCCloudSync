@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ajoncas/mpc-cloud/internal/ui"
+	"github.com/andrewjoncas/mpccloudsync/internal/ui"
 )
 
 func main() {

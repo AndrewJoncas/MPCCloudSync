@@ -1,4 +1,4 @@
-# MPC Cloud
+# MPCCloudSync
 
 OneDrive on a standalone Akai MPC (Live/One/X/Key, Force), as a startup addin with its own **Cloud** tile in MENU.
 
@@ -20,25 +20,25 @@ Setup (the Microsoft app registration, install, removal): **[SETUP.md](SETUP.md)
 ```
 MPC process ── LD_PRELOAD modeslot.so (open-mpc's mode slot shim, multi-tile)
    │             ├─ MENU tile "Cloud" in a free mode slot (0x2090/0x2092/0x2099)
-   │             ├─ page: /run/openmpc-page/slots/mpc-cloud/frame.png  ◀── drawn by mpc-cloudd
-   │             ├─ touches ──▶ /run/openmpc-page/slots/mpc-cloud/input.sock
-   │             └─ at start: runs mpc-cloud-start.sh ──▶ systemd-run --unit=mpc-cloud mpc-cloudd
-   └─ browser ── <drive>/Cloud/OneDrive/<folder>   (FUSE, served by mpc-cloudd)
+   │             ├─ page: /run/openmpc-page/slots/mpccloudsync/frame.png  ◀── drawn by mpccloudsyncd
+   │             ├─ touches ──▶ /run/openmpc-page/slots/mpccloudsync/input.sock
+   │             └─ at start: runs mpccloudsync-start.sh ──▶ systemd-run --unit=mpccloudsync mpccloudsyncd
+   └─ browser ── <drive>/Cloud/OneDrive/<folder>   (FUSE, served by mpccloudsyncd)
                  <drive>/Projects                   (cloud-backed: FUSE over the same path)
 
-mpc-cloudd (Go, static)
+mpccloudsyncd (Go, static)
    accounts ── device-code sign-in, tokens (refresh rotates), Graph change feed (root delta) every 60 s
    folders  ── index + local copies; downloads on open (resumable, QuickXorHash-checked); uploads after a
                quiet period (small PUT or upload session, If-Match); deletes/moves/mkdirs; free-up; conflicts
    UI       ── 1280×800 frames (tile) and the phone page (same frames, tap to control)
-   helper   ── mpc-cloud-nsmount: mounts inside MPC's own mount namespace when MPC can't see a mount (Gen2)
+   helper   ── mpccloudsync-nsmount: mounts inside MPC's own mount namespace when MPC can't see a mount (Gen2)
 ```
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `cmd/mpc-cloudd` | the daemon (`--demo` runs it against a built-in fake OneDrive) |
+| `cmd/mpccloudsyncd` | the daemon (`--demo` runs it against a built-in fake OneDrive) |
 | `internal/msauth` | device code flow, token refresh |
 | `internal/onedrive` | Microsoft Graph client: items, children, root delta, ranged downloads, uploads, mkdir, move, delete |
 | `internal/qxhash` | QuickXorHash (OneDrive's content hash) |
@@ -58,7 +58,7 @@ mpc-cloudd (Go, static)
 MPC_CLOUD_CLIENT_ID=<your app id> MPC_VST=../mpc-vst-plugins ./build.sh 0.1.0
 ```
 
-This makes `dist/MPC-Cloud-0.1.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). Both are packaged and
+This makes `dist/MPCCloudSync-0.1.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). Both are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 

@@ -6,4 +6,4 @@ hosts up to three MENU tiles, and an addin asks for one with a `.slot` file. It 
 own; once the change is merged upstream, build from there instead (`SHIM_SRC=../plugin-manager/modeslot/src ./build.sh`).
 
 The firmware profiles (`profiles_a64.h`, `profiles_a32.h`) are upstream's: MPC OS 3.10.1.12 on Gen2, Gen1 MPC and
-Force. Any other build is refused and the Cloud service then runs without a tile (its phone page turns on).
+Force. Any other build is refused and the Cloud Sync service then runs without a tile (its phone page turns on).

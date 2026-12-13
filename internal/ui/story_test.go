@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/app"
-	"github.com/ajoncas/mpc-cloud/internal/device"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/app"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // TestStory renders the screens of a session in use (STORY=<dir>; needs root and FUSE): real-looking drives under

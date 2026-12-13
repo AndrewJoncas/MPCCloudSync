@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/fakegraph"
-	"github.com/ajoncas/mpc-cloud/internal/msauth"
-	"github.com/ajoncas/mpc-cloud/internal/onedrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
+	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
 )
 
 type rig struct {
@@ -294,33 +294,33 @@ func TestBackupRoot(t *testing.T) {
 	os.WriteFile(filepath.Join(local, "Song A", "Song A.xpj"), []byte("project"), 0o644)
 	os.WriteFile(filepath.Join(local, "Song A", "vox.wav"), bytes.Repeat([]byte("v"), 150), 0o644)
 	os.WriteFile(filepath.Join(local, ".hidden"), []byte("x"), 0o644)
-	r := g.root(KindBackup, "/MPC Cloud/Live III/Projects", local)
+	r := g.root(KindBackup, "/MPCCloudSync/Live III/Projects", local)
 	if err := r.Scan(); err != nil {
 		t.Fatal(err)
 	}
 	g.sync(r)
-	eq(t, remoteList(g.fg, "/MPC Cloud/Live III/Projects"), []string{"Song A/", "Song A/Song A.xpj", "Song A/vox.wav"})
+	eq(t, remoteList(g.fg, "/MPCCloudSync/Live III/Projects"), []string{"Song A/", "Song A/Song A.xpj", "Song A/vox.wav"})
 
 	// changed locally: uploaded again
 	time.Sleep(10 * time.Millisecond)
 	os.WriteFile(filepath.Join(local, "Song A", "Song A.xpj"), []byte("project v2"), 0o644)
 	r.Scan()
 	g.sync(r)
-	if b, _ := g.fg.Get("/MPC Cloud/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
+	if b, _ := g.fg.Get("/MPCCloudSync/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
 		t.Fatalf("v2: %q", b)
 	}
 	// deleted locally: kept in the cloud (mirror deletes off)
 	os.Remove(filepath.Join(local, "Song A", "vox.wav"))
 	r.Scan()
 	g.sync(r)
-	if !g.fg.Exists("/MPC Cloud/Live III/Projects/Song A/vox.wav") {
+	if !g.fg.Exists("/MPCCloudSync/Live III/Projects/Song A/vox.wav") {
 		t.Fatal("backup deleted a cloud copy")
 	}
 	// deleted in the cloud: uploaded again from the MPC
-	g.fg.Remove("/MPC Cloud/Live III/Projects/Song A/Song A.xpj")
+	g.fg.Remove("/MPCCloudSync/Live III/Projects/Song A/Song A.xpj")
 	g.sync(r)
 	g.sync(r)
-	if b, _ := g.fg.Get("/MPC Cloud/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
+	if b, _ := g.fg.Get("/MPCCloudSync/Live III/Projects/Song A/Song A.xpj"); string(b) != "project v2" {
 		t.Fatalf("not restored: %q", b)
 	}
 	// the local folder was never touched by the cloud side
@@ -331,7 +331,7 @@ func TestBackupRoot(t *testing.T) {
 
 func TestCloudBackedAdoptAndFreeUp(t *testing.T) {
 	g := newRig(t)
-	r := g.root(KindCloudBacked, "/MPC Cloud/Live III/Projects", "")
+	r := g.root(KindCloudBacked, "/MPCCloudSync/Live III/Projects", "")
 	// the working folder's files, moved into the store
 	os.MkdirAll(filepath.Join(r.FilesDir(), "Beat"), 0o755)
 	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "Beat.xpj"), []byte("beat"), 0o644)
@@ -343,7 +343,7 @@ func TestCloudBackedAdoptAndFreeUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.sync(r)
-	eq(t, remoteList(g.fg, "/MPC Cloud/Live III/Projects"), []string{"Beat/", "Beat/808.wav", "Beat/Beat.xpj"})
+	eq(t, remoteList(g.fg, "/MPCCloudSync/Live III/Projects"), []string{"Beat/", "Beat/808.wav", "Beat/Beat.xpj"})
 	if st := r.Status(); st.Pending != 0 || st.LocalFiles != 2 {
 		t.Fatalf("%+v", st)
 	}
@@ -364,7 +364,7 @@ func TestCloudBackedAdoptAndFreeUp(t *testing.T) {
 		t.Fatal("fetch")
 	}
 	// a file the same in both places is adopted, not duplicated
-	r2 := g.root(KindCloudBacked, "/MPC Cloud/Live III/Projects", "")
+	r2 := g.root(KindCloudBacked, "/MPCCloudSync/Live III/Projects", "")
 	os.MkdirAll(filepath.Join(r2.FilesDir(), "Beat"), 0o755)
 	os.WriteFile(filepath.Join(r2.FilesDir(), "Beat", "Beat.xpj"), []byte("beat"), 0o644)
 	r2.Adopt()

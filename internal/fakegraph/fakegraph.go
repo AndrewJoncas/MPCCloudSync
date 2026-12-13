@@ -1,5 +1,5 @@
 // Package fakegraph is an in-memory stand-in for the parts of Microsoft's sign-in service and Graph OneDrive API that
-// mpc-cloud uses: the device code flow, items, children, root delta, downloads with ranges, small uploads, upload
+// mpccloudsync uses: the device code flow, items, children, root delta, downloads with ranges, small uploads, upload
 // sessions, mkdir, move/rename and delete, with eTags, If-Match and QuickXorHash. Tests use it, and the daemon's
 // --demo mode runs against it so the UI can be tried without an account.
 package fakegraph
@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/qxhash"
+	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 type node struct {

@@ -1,9 +1,9 @@
-// mpc-cloud-nsmount: mount (or unmount) a FUSE file system inside MPC's mount namespace and hand the /dev/fuse
+// mpccloudsync-nsmount: mount (or unmount) a FUSE file system inside MPC's mount namespace and hand the /dev/fuse
 // descriptor back to the daemon. The daemon is a Go program, and Go can't join another mount namespace (its threads
 // share one fs_struct, so setns(CLONE_NEWNS) fails), so this small single-threaded helper does that part.
 //
-//   mpc-cloud-nsmount <pid> <mountpoint> <sockfd>   mount; the /dev/fuse fd goes back over unix socket <sockfd>
-//   mpc-cloud-nsmount -u <pid> <mountpoint>         lazy unmount
+//   mpccloudsync-nsmount <pid> <mountpoint> <sockfd>   mount; the /dev/fuse fd goes back over unix socket <sockfd>
+//   mpccloudsync-nsmount -u <pid> <mountpoint>         lazy unmount
 //
 // Exit status 0 on success; one line on stderr otherwise.
 #define _GNU_SOURCE
@@ -20,7 +20,7 @@
 
 static int die(const char *what)
 {
-    fprintf(stderr, "mpc-cloud-nsmount: %s: %s\n", what, strerror(errno));
+    fprintf(stderr, "mpccloudsync-nsmount: %s: %s\n", what, strerror(errno));
     return 1;
 }
 
@@ -70,7 +70,7 @@ int main(int argc, char **argv)
     char opts[200];
     snprintf(opts, sizeof opts, "fd=%d,rootmode=%o,user_id=0,group_id=0,allow_other,max_read=131072", fd,
              st.st_mode & S_IFMT);
-    if (mount("mpc-cloud", argv[2], "fuse.mpc-cloud", MS_NOSUID | MS_NODEV, opts) != 0) return die("mount");
+    if (mount("mpccloudsync", argv[2], "fuse.mpccloudsync", MS_NOSUID | MS_NODEV, opts) != 0) return die("mount");
     if (send_fd(sock, fd) != 0) {
         umount2(argv[2], MNT_DETACH);
         return die("send");

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ajoncas/mpc-cloud/internal/cloud"
-	"github.com/ajoncas/mpc-cloud/internal/device"
-	"github.com/ajoncas/mpc-cloud/internal/msauth"
-	"github.com/ajoncas/mpc-cloud/internal/onedrive"
-	"github.com/ajoncas/mpc-cloud/internal/vault"
+	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
+	"github.com/andrewjoncas/mpccloudsync/internal/device"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
+	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
 // ---- sign-in ----
@@ -217,7 +217,7 @@ func (a *App) RemoveAccount(id string) error {
 // ErrInternal: version 1 works on SD cards and external drives only, never the MPC's own internal drive.
 var ErrInternal = errors.New("this version works on SD cards and external drives only, not the MPC's internal drive")
 
-// Drives lists the drives MPC Cloud may use: SD cards and external drives that can be written to.
+// Drives lists the drives Cloud Sync may use: SD cards and external drives that can be written to.
 func (a *App) Drives() []device.Drive {
 	var out []device.Drive
 	for _, d := range device.Drives() {
@@ -299,7 +299,7 @@ func (a *App) cloudDir() (string, error) {
 }
 
 func (a *App) storeDir(onDrive, id string) string {
-	return filepath.Join(onDrive, ".mpc-cloud", "roots", id)
+	return filepath.Join(onDrive, ".mpccloudsync", "roots", id)
 }
 
 // ---- browsing ----
@@ -492,14 +492,14 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 		return errors.New("that's inside the Cloud folder")
 	}
 	name := filepath.Base(local)
-	remote := "/MPC Cloud/" + devName + "/" + name
+	remote := "/MPCCloudSync/" + devName + "/" + name
 	a.mu.Lock()
 	for taken := true; taken; {
 		taken = false
 		for _, s := range a.cfg.Roots {
 			if s.Account == acct && strings.EqualFold(s.RemotePath, remote) {
 				taken = true
-				remote = "/MPC Cloud/" + devName + "/" + name + " (" + filepath.Base(mr) + ")"
+				remote = "/MPCCloudSync/" + devName + "/" + name + " (" + filepath.Base(mr) + ")"
 				if strings.EqualFold(s.RemotePath, remote) {
 					remote += " " + newID(local)
 				}
@@ -786,7 +786,7 @@ func (a *App) SetWebPage(on bool) error {
 	a.mu.Lock()
 	if a.noTile && !on {
 		a.mu.Unlock()
-		return errors.New("this firmware has no Cloud tile, so the phone page stays on: it's the way into MPC Cloud")
+		return errors.New("this firmware has no Cloud Sync tile, so the phone page stays on: it's the way into Cloud Sync")
 	}
 	a.cfg.WebPage = on
 	err := a.saveConfig()
@@ -806,8 +806,8 @@ func (a *App) OnWebPage(f func(bool)) {
 	a.mu.Unlock()
 }
 
-// SetNoTile records that the firmware has no Cloud tile in MENU. The phone page is then the only way into MPC
-// Cloud: it is turned on and can't be turned off.
+// SetNoTile records that the firmware has no Cloud Sync tile in MENU. The phone page is then the only way into
+// Cloud Sync: it is turned on and can't be turned off.
 func (a *App) SetNoTile() {
 	a.mu.Lock()
 	a.noTile = true

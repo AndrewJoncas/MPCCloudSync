@@ -320,7 +320,7 @@ int main(void)
         CHECK(mkdtemp(sdir) != NULL, "slots dir");
         snprintf(f, sizeof f, "%s/b-cloud.slot", sdir);
         FILE *fp = fopen(f, "w");
-        fprintf(fp, "# a comment\nname=Cloud\npage_dir=/run/openmpc-page/slots/mpc-cloud\nicon=/x/icon.png\nstart=/x/start.sh\n");
+        fprintf(fp, "# a comment\nname=Cloud\npage_dir=/run/openmpc-page/slots/mpccloudsync\nicon=/x/icon.png\nstart=/x/start.sh\n");
         fclose(fp);
         snprintf(f, sizeof f, "%s/a-other.slot", sdir);
         fp = fopen(f, "w");
