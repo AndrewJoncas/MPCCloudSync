@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPCCloudSync user manual</title><meta name="description" content="How to use Cloud Sync on the Akai MPC: accounts, cloud folders, backed-up and cloud-backed MPC folders, freeing up space, settings and troubleshooting.">
+<link rel="icon" href="assets/favicon.png"><link rel="stylesheet" href="assets/site.css"></head>
+<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPCCloudSync</a><nav><a href="index.html">Home</a><a href="setup.html">Setup</a><a href="manual.html" class=on>User manual</a><a href="privacy.html">Privacy</a><a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a></nav></div></header>
+<main>
+<h1>User manual</h1>
+<p class="lead">Everything Cloud Sync does, screen by screen. Every screen also has a <b>?</b> in its top corner with the same help on the MPC.</p>
+<p><a href="#home">The home screen</a> · <a href="#accounts">Accounts</a> · <a href="#cloud-folders">Cloud folders</a> · <a href="#mpc-folders">MPC folders</a> · <a href="#folder">A folder's page</a> · <a href="#settings">Settings</a> · <a href="#phone">The phone page</a> · <a href="#conflicts">Conflicts</a> · <a href="#trouble">Troubleshooting</a></p>
+
+<h2 id="home">The home screen</h2>
+<p>Press MENU and tap <b>Cloud Sync</b>.</p>
+<img class="shot" src="assets/shots/home.png" alt="The home screen">
+<ul>
+  <li><b>Accounts</b> across the top: every OneDrive and Google Drive you've signed in to.</li>
+  <li><b>Folders</b> below: everything that syncs, with its status.</li>
+  <li><b>The status pill</b> at the top sums it all up. The list icon next to it opens <b>Recent activity</b>, and the gear opens <b>Settings</b>.</li>
+</ul>
+<table>
+  <tr><th>Status</th><th>What it means</th></tr>
+  <tr><td>Up to date</td><td>Nothing waiting.</td></tr>
+  <tr><td>Changes waiting</td><td>Edits on the MPC or in the cloud that haven't synced yet. It checks for changes in the cloud about once a minute.</td></tr>
+  <tr><td>Offline</td><td>No internet. Files already on the MPC still open, and changes sync when it's back.</td></tr>
+  <tr><td>Sign in again</td><td>Microsoft or Google ended the sign-in (after a password change, say). Open the account and sign in again.</td></tr>
+  <tr><td>Drive not connected</td><td>The folder's SD card or USB drive isn't plugged in. It picks up where it left off when you plug it back in.</td></tr>
+</table>
+
+<h2 id="accounts">Accounts</h2>
+<p>Tap <b>Add account</b>, choose OneDrive or Google Drive, and scan the QR code with your phone. You can also type the address shown into any browser and enter the code. Approve on your phone, and the MPC shows the account a few seconds later. Your password is never entered on or sent to the MPC.</p>
+<img class="shot" src="assets/shots/signin.png" alt="Signing in with a QR code">
+<p>You can add several accounts (personal, work, school, Google) and use them side by side. Tap an account to see its storage, sign in again or sign out. Signing out removes its folders from the MPC's browser, and first downloads anything in its cloud-backed folders so nothing is left in the cloud only. Nothing is deleted from the cloud.</p>
+<div class="note"><b>Work and school accounts:</b> some organizations only allow apps their IT department has approved. If Microsoft says you need an admin's approval, ask your IT department, or use a personal account.</div>
+
+<h2 id="cloud-folders">Cloud folders (OneDrive)</h2>
+<p><b>+ Cloud folder</b> puts a OneDrive folder in the MPC's browser, under <i>your drive › Cloud › OneDrive</i>. Every file is listed straight away with its name and size, but only downloads the first time you open it, so even a huge sample library takes no space until you use it. Changes you make on the MPC go back to OneDrive.</p>
+<p>With Google Drive this isn't available yet: see <a href="index.html">OneDrive and Google Drive</a>.</p>
+
+<h2 id="mpc-folders">MPC folders: backed up or cloud-backed</h2>
+<p><b>+ MPC folder</b> keeps one of your own folders on an SD card or USB drive in OneDrive or Google Drive. Pick the folder, like Projects or Samples, then choose how:</p>
+<img class="shot" src="assets/shots/mode.png" alt="Choosing Keep backed up or Cloud-backed">
+<ul>
+  <li><b>Keep backed up</b>: nothing on the MPC changes. Whenever a file changes, it's copied to the cloud.</li>
+  <li><b>Cloud-backed, frees space</b>: the folder stays where it is and works the same, but files you haven't opened for a while are removed from the MPC once they're safely in the cloud. They stay in the browser and download again the moment you open them.</li>
+</ul>
+<p>In the cloud, each folder goes to <i>MPCCloudSync › this MPC's name › the folder's name</i>, so several MPCs never mix their files. The MPC's internal drive can't be used: only SD cards and USB drives.</p>
+
+<h2 id="folder">A folder's page</h2>
+<p>Tap a folder on the home screen.</p>
+<img class="shot" src="assets/shots/folder.png" alt="A folder's page">
+<table>
+  <tr><th>Control</th><th>What it does</th></tr>
+  <tr><td>Sync now</td><td>Checks the cloud for changes straight away.</td></tr>
+  <tr><td>Pause</td><td>Stops syncing this folder until you resume. Files already on the MPC still open; changes wait.</td></tr>
+  <tr><td>Keep all files on the MPC</td><td>Downloads everything and never frees anything up, so the whole folder works without internet (for a gig, say). It still syncs both ways.</td></tr>
+  <tr><td>Free up after</td><td>How long a file can go unopened before it's kept in the cloud only: 7 to 90 days, never, or the default from Settings.</td></tr>
+  <tr><td>Free up space now</td><td>Frees up every file that's safely in the cloud right away.</td></tr>
+  <tr><td>Delete from the cloud too</td><td>Off by default: deleting a file on the MPC leaves its copy in the cloud, so a mistake can't cost you the backup. On: the delete is copied too, and the cloud keeps the file in its recycle bin for a while.</td></tr>
+  <tr><td>Stop syncing / Bring back to the MPC</td><td>Stops syncing. A cloud-backed folder is downloaded in full first and becomes a plain folder again. Nothing is deleted from the cloud.</td></tr>
+</table>
+<p>File names with <code>" * : &lt; &gt; ? / \ |</code> aren't allowed in OneDrive. Those files stay on the MPC and are counted as "can't sync" until you rename them.</p>
+
+<h2 id="settings">Settings</h2>
+<img class="shot" src="assets/shots/settings.png" alt="Settings">
+<ul>
+  <li><b>Drive for cloud files</b>: where files opened from the cloud are kept, and where the Cloud folder shows up in the browser. It can only be changed while no cloud folders are set up.</li>
+  <li><b>Free up after</b>: the default for cloud-backed folders and cloud folders. Each folder can have its own.</li>
+  <li><b>Phone page</b>: see below.</li>
+  <li><b>Recent activity</b>: the latest downloads, uploads, conflicts and problems.</li>
+</ul>
+
+<h2 id="phone">The phone page</h2>
+<p>Turn on <b>Phone page</b> in Settings to use the Cloud Sync screen from a phone or computer on the same network: scan the QR code in Settings, or open <code>http://YOUR-MPC-IP:8791</code>. It's handy for long folder lists.</p>
+<p>On MPC OS versions without the Cloud Sync tile, the phone page is the only way in, so it's always on. It has no password: anyone on the same network can use it. Keep the MPC off shared or public networks while it's on.</p>
+
+<h2 id="conflicts">Conflicts</h2>
+<p>If a file changed on the MPC and in the cloud before they synced, both are kept. The cloud's version keeps the name, and the MPC's is saved next to it as <i>name (MPC conflict date time)</i>. Recent activity lists each one.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+<h3>No Cloud Sync tile in MENU</h3>
+<p>The tile needs MPC OS 3.10.1. On other versions, use the <a href="#phone">phone page</a>. On a second-generation MPC, also check that Addin Restore is on in the open-mpc Plugin Manager.</p>
+<h3>"Cloud Sync is starting…" doesn't go away</h3>
+<p>The background service isn't running. Over SSH, <code>systemctl status mpccloudsync</code> shows why, and <code>journalctl -u mpccloudsync</code> shows its log.</p>
+<h3>A file won't open</h3>
+<p>If it's only in the cloud, it has to download first: check that the MPC is online. Big files take a moment.</p>
+<h3>Something else</h3>
+<p><a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Open an issue on GitHub</a> and include what you saw and your MPC model.</p>
+
+</main>
+<footer><div>MPCCloudSync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Questions and problems</a></div></footer>
+</body></html>

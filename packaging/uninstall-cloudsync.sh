@@ -13,6 +13,8 @@ if ! "$D/mpccloudsyncd" --dir "$D" --restore; then
     echo "Couldn't bring every folder back (see above). Nothing was removed; try again with the network up." >&2
     exit 1
 fi
+# sign-ins and settings go too: nothing of the add-in's is left on the MPC
+rm -rf "$D/accounts" "$D/config.json" "$D"/*.json.tmp 2>/dev/null
 rm -f /data/mpc-addins/modeslot.d/mpccloudsync.slot
 rmdir /data/mpc-addins/modeslot.d 2>/dev/null || true
 rm -rf /run/openmpc-page/slots/mpccloudsync
