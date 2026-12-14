@@ -64,7 +64,7 @@ func TestReleaseAll(t *testing.T) {
 	if err := a.AddWorkingFolder(acct, proj, vault.KindCloudBacked); err != nil {
 		t.Fatal(err)
 	}
-	remote := "/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Song/Vox.wav"
+	remote := "/Documents/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Song/Vox.wav"
 	waitFor(t, "upload", func() bool { _, ok := fg.Get(remote); return ok })
 	var projID string
 	for _, r := range a.Snapshot().Roots {
@@ -136,7 +136,7 @@ func TestReleaseAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Song/Vox.wav", "Song/Song.xpj", "OneDrive › MPCCloudSync › " + a.cfg.DeviceName + " › Projects"} {
+	for _, want := range []string{"Song/Vox.wav", "Song/Song.xpj", "OneDrive › Documents › MPCCloudSync › " + a.cfg.DeviceName + " › Projects"} {
 		if !strings.Contains(string(note), want) {
 			t.Fatalf("note doesn't say %q:\n%s", want, note)
 		}

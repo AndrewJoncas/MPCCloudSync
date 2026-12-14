@@ -113,3 +113,60 @@ func TestRestartWithDamagedIndex(t *testing.T) {
 		t.Fatalf("+ MPC folder still calls it synced: %+v", lf)
 	}
 }
+
+// Stopping a cloud-backed folder (or signing out) can leave the files that are only in the cloud there: nothing is
+// downloaded, the folder is plain again with what the MPC has, and a note lists the rest.
+func TestStopLeavingFilesInTheCloud(t *testing.T) {
+	gd := fakegdrive.New()
+	gd.Start()
+	defer gd.Close()
+	base := t.TempDir()
+	drive := filepath.Join(base, "SDCARD")
+	os.MkdirAll(drive, 0o755)
+	device.DrivesHook = func() []device.Drive { return []device.Drive{{Path: drive, Label: "SDCARD", FS: "exfat"}} }
+	defer func() { device.DrivesHook = nil }()
+	a, err := New(Options{Dir: filepath.Join(base, "addin"), ClientID: "ms", GoogleID: "g", GoogleSecret: "gs", GoogleAuth: gd.URL(),
+		GoogleAPI: gd.URL(), PollEvery: 100 * time.Millisecond, Logf: t.Logf, MountRoot: func(string) string { return drive }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() { cancel(); a.Stop(); time.Sleep(300 * time.Millisecond) }()
+	a.Start(ctx)
+	a.SetStorageDrive(drive)
+	a.StartSignIn("gdrive")
+	waitFor(t, "sign-in", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "done" })
+	acct := a.Snapshot().Accounts[0].ID
+	a.CancelSignIn()
+	proj := filepath.Join(drive, "Projects")
+	os.MkdirAll(proj, 0o755)
+	os.WriteFile(filepath.Join(proj, "old.xpj"), []byte("old"), 0o644)
+	os.WriteFile(filepath.Join(proj, "new.xpj"), []byte("new"), 0o644)
+	if err := a.AddWorkingFolder(acct, proj, vault.KindCloudBacked); err != nil {
+		t.Fatal(err)
+	}
+	id := a.Snapshot().Roots[0].ID
+	waitFor(t, "uploaded", func() bool { r := a.Snapshot().Roots[0]; return r.Status.Pending == 0 && r.Status.State == "ok" })
+	a.FreeUpNow(id)
+	os.ReadFile(filepath.Join(proj, "new.xpj")) // opened again: back on the MPC
+	waitFor(t, "one cloud only", func() bool { return a.Snapshot().Roots[0].Status.CloudOnly == 1 })
+	if need, free := a.BringBackNeed(id); need != 3 || free <= 0 {
+		t.Fatalf("bring back needs %d, free %d", need, free)
+	}
+	if err := a.RemoveAccount(acct, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Snapshot().Roots) != 0 || len(a.Snapshot().Accounts) != 0 {
+		t.Fatal("still there")
+	}
+	if b, err := os.ReadFile(filepath.Join(proj, "new.xpj")); err != nil || string(b) != "new" {
+		t.Fatalf("the file on the MPC: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(proj, "old.xpj")); !os.IsNotExist(err) {
+		t.Fatal("the cloud-only file was downloaded")
+	}
+	note, err := os.ReadFile(filepath.Join(proj, NoteName))
+	if err != nil || !strings.Contains(string(note), "old.xpj") || strings.Contains(string(note), "new.xpj") {
+		t.Fatalf("note: %q %v", note, err)
+	}
+}

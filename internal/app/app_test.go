@@ -111,7 +111,7 @@ func TestAppEndToEnd(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(proj, "Song", "Song.xpj")); err != nil || string(b) != "song" {
 		t.Fatalf("converted folder reads %q %v", b, err)
 	}
-	remote := "/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Song/Song.xpj"
+	remote := "/Documents/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Song/Song.xpj" // OneDrive: inside Documents
 	defer func() {
 		if t.Failed() {
 			for _, r := range a.Snapshot().Roots {
@@ -133,7 +133,7 @@ func TestAppEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "backup upload", func() bool {
-		_, ok := fg.Get("/MPCCloudSync/" + a.Snapshot().DeviceName + "/Samples Backup/vox.wav")
+		_, ok := fg.Get("/Documents/MPCCloudSync/" + a.Snapshot().DeviceName + "/Samples Backup/vox.wav")
 		return ok
 	})
 
@@ -458,4 +458,37 @@ func TestGoogleWithoutDrive(t *testing.T) {
 		a.Stop()
 		gd.Close()
 	}
+}
+
+// In OneDrive, MPC folders go inside the Documents folder, whatever it's called in the account's language.
+func TestOneDriveFoldersGoInDocuments(t *testing.T) {
+	fg := fakegraph.New()
+	fg.DocumentsName = "Dokumente"
+	fg.Start()
+	defer fg.Close()
+	drive := t.TempDir()
+	device.DrivesHook = func() []device.Drive { return []device.Drive{{Path: drive, Label: "SD", FS: "exfat"}} }
+	defer func() { device.DrivesHook = nil }()
+	a, err := New(Options{Dir: t.TempDir(), ClientID: "c", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true,
+		PollEvery: 100 * time.Millisecond, Logf: t.Logf, MountRoot: func(string) string { return drive }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.Start(ctx)
+	a.SetStorageDrive(drive)
+	a.StartSignIn("onedrive")
+	waitFor(t, "sign-in", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "done" })
+	acct := a.Snapshot().Accounts[0].ID
+	bk := filepath.Join(drive, "Beats")
+	os.MkdirAll(bk, 0o755)
+	os.WriteFile(filepath.Join(bk, "kick.wav"), []byte("K"), 0o644)
+	if err := a.AddWorkingFolder(acct, bk, vault.KindBackup); err != nil {
+		t.Fatal(err)
+	}
+	if rp := a.Snapshot().Roots[0].RemotePath; rp != "/Dokumente/MPCCloudSync/"+a.Snapshot().DeviceName+"/Beats" {
+		t.Fatalf("remote path %q", rp)
+	}
+	waitFor(t, "upload", func() bool { _, ok := fg.Get("/Dokumente/MPCCloudSync/" + a.Snapshot().DeviceName + "/Beats/kick.wav"); return ok })
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
@@ -191,10 +192,18 @@ func safeLabel(s string) string {
 	}, s)
 }
 
-// RemoveAccount signs an account out and removes its folders (cloud-backed working folders come back to the MPC first).
-func (a *App) RemoveAccount(id string) error {
+// RemoveAccount signs an account out and removes its folders. Cloud-backed folders become plain folders again:
+// with every file downloaded first (bringBack), or with the files on the MPC only, the rest staying in the cloud
+// and listed in the folder.
+func (a *App) RemoveAccount(id string, bringBack bool) error {
 	for _, rt := range a.rootsOf(id) {
-		if err := a.RemoveRoot(rt.r.Spec.ID, true); err != nil {
+		var err error
+		if bringBack {
+			err = a.RemoveRoot(rt.r.SpecCopy().ID, true)
+		} else {
+			err = a.RemoveRootLeaveInCloud(rt.r.SpecCopy().ID)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -510,14 +519,15 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 		return errors.New("that's inside the Cloud folder")
 	}
 	name := filepath.Base(local)
-	remote := "/MPCCloudSync/" + devName + "/" + name
+	base := a.cloudBase(acct) + "/MPCCloudSync/" + devName
+	remote := base + "/" + name
 	a.mu.Lock()
 	for taken := true; taken; {
 		taken = false
 		for _, s := range a.cfg.Roots {
 			if s.Account == acct && strings.EqualFold(s.RemotePath, remote) {
 				taken = true
-				remote = "/MPCCloudSync/" + devName + "/" + name + " (" + filepath.Base(mr) + ")"
+				remote = base + "/" + name + " (" + filepath.Base(mr) + ")"
 				if strings.EqualFold(s.RemotePath, remote) {
 					remote += " " + newID(local)
 				}
@@ -826,4 +836,73 @@ func (a *App) removeFailed(s vault.Spec) error {
 	a.mu.Unlock()
 	a.notify()
 	return err
+}
+
+// cloudBase is where MPC folders go in an account: in OneDrive, inside the Documents folder (its name depends on the
+// account's language), where Windows shows it when OneDrive backs up Documents; in Google Drive, at the top.
+func (a *App) cloudBase(acct string) string {
+	p, err := a.provider(acct)()
+	if err != nil {
+		return ""
+	}
+	d, ok := p.(interface {
+		DocumentsName(context.Context) (string, error)
+	})
+	if !ok {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	defer cancel()
+	name, err := d.DocumentsName(ctx)
+	if err != nil || strings.ContainsAny(name, "/\\") {
+		a.logf("documents folder: %v", err)
+		return "/Documents"
+	}
+	return "/" + name
+}
+
+// RemoveRootLeaveInCloud stops syncing a folder without downloading anything: a cloud-backed folder becomes a plain
+// folder with the files that are on the MPC, and the rest stay in the cloud, listed in a note in the folder.
+func (a *App) RemoveRootLeaveInCloud(id string) error {
+	a.mu.Lock()
+	rt := a.roots[id]
+	a.mu.Unlock()
+	if rt == nil || rt.r.SpecCopy().Kind != vault.KindCloudBacked {
+		return a.RemoveRoot(id, true)
+	}
+	s := rt.r.SpecCopy()
+	pctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+	rt.r.Push(pctx) // a last upload of recent changes
+	cancel()
+	line, err := a.releaseCloudBacked(rt)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	delete(a.roots, id)
+	a.removeSpecLocked(id)
+	err = a.saveConfig()
+	a.mu.Unlock()
+	a.emit(vault.Event{Time: time.Now(), Root: s.ID, Kind: "info", Text: line})
+	a.notify()
+	return err
+}
+
+// BringBackNeed is what bringing a cloud-backed folder back would download, and the free space on its drive
+// (free is -1 when it can't be told).
+func (a *App) BringBackNeed(id string) (need, free int64) {
+	a.mu.Lock()
+	rt := a.roots[id]
+	a.mu.Unlock()
+	if rt == nil {
+		return 0, -1
+	}
+	for _, f := range rt.r.CloudOnlyFiles() {
+		need += f.Size
+	}
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(rt.r.FilesDir(), &st); err != nil {
+		return need, -1
+	}
+	return need, int64(st.Bavail) * int64(st.Bsize)
 }

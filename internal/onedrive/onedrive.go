@@ -392,6 +392,19 @@ func EscapePath(p string) string {
 	return strings.Join(segs, "/")
 }
 
+// DocumentsName is the name of the account's Documents folder (it depends on the account's language), made if missing.
+// It is the folder Windows shows as Documents when OneDrive backs it up, so files put there are easy to find.
+func (c *Client) DocumentsName(ctx context.Context) (string, error) {
+	var d driveItem
+	if err := c.getJSON(ctx, "/me/drive/special/documents?$select=id,name", &d); err != nil {
+		return "", err
+	}
+	if d.Name == "" {
+		return "", errors.New("no Documents folder")
+	}
+	return d.Name, nil
+}
+
 func (c *Client) ItemByPath(ctx context.Context, p string) (cloud.Item, error) {
 	if strings.Trim(p, "/") == "" {
 		return c.RootItem(ctx)

@@ -40,7 +40,7 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
   <li><b>Keep backed up</b>: nothing on the MPC changes. Whenever a file changes, it's copied to the cloud.</li>
   <li><b>Cloud-backed, frees space</b>: the folder stays where it is and works the same, but files you haven't opened for a while are removed from the MPC once they're safely in the cloud. They stay in the browser and download again the moment you open them.</li>
 </ul>
-<p>In the cloud, each folder goes to <i>MPCCloudSync › this MPC's name › the folder's name</i>, so several MPCs never mix their files. The MPC's internal drive can't be used: only SD cards and USB drives.</p>
+<p>In the cloud, each folder goes to <i>MPCCloudSync › this MPC's name › the folder's name</i>, so several MPCs never mix their files. In OneDrive that's inside your <i>Documents</i> folder, so on a Windows PC it shows up under Documents. The MPC's internal drive can't be used: only SD cards and USB drives.</p>
 
 <h2 id="folder">A folder's page</h2>
 <p>Tap a folder on the home screen.</p>
@@ -53,7 +53,7 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
   <tr><td>Free up after</td><td>How long a file can go unopened before it's kept in the cloud only: tap − or + to step through 7 days to 2 years and Never, or tap the number to type any number of days (1 to 3650). Or use the default from Settings, which is 365 days on a new install. For files that were already in the folder when it became cloud-backed, the count starts then.</td></tr>
   <tr><td>Free up space now</td><td>Frees up every file that's safely in the cloud right away.</td></tr>
   <tr><td>Delete from the cloud too</td><td>Off by default: deleting a file on the MPC leaves its copy in the cloud, so a mistake can't cost you the backup. On: the delete is copied too, and the cloud keeps the file in its recycle bin for a while.</td></tr>
-  <tr><td>Stop syncing / Bring back to the MPC</td><td>Stops syncing. <b>Bring back to the MPC</b> downloads a cloud-backed folder in full and makes it a plain folder again; it checks first that it fits on the drive. Nothing is deleted from the cloud. (Removing MPC Cloud Sync doesn't download anything: see <a href="setup.html">Removing it</a>.)</td></tr>
+  <tr><td>Stop syncing</td><td>Stops syncing. Nothing is deleted from the cloud. For a cloud-backed folder you choose: <b>Leave them in the cloud</b> (nothing is downloaded; the folder becomes a plain folder with the files already on the MPC, and the rest are listed in it), or <b>Bring everything back</b> (downloads the rest first, offered only when it fits on the drive). Signing out of an account asks the same.</td></tr>
 </table>
 <p>File names with <code>" * : &lt; &gt; ? / \ |</code> aren't allowed in OneDrive. Those files stay on the MPC and are counted as "can't sync" until you rename them.</p>
 

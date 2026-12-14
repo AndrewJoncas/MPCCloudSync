@@ -141,7 +141,7 @@ func (a *accountScreen) Help() []helpTopic {
 	return []helpTopic{
 		{"Storage", "How much of this account's storage is used, across everything in it, not only what the MPC syncs."},
 		{"Sign in again", "Shown when Microsoft has ended the sign-in (a password change, say). Syncing for this account's folders waits until you do."},
-		{"Sign out", "This account's folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from the cloud."},
+		{"Sign out", "This account's folders leave the MPC's browser. Nothing is deleted from the cloud. For cloud-backed folders you choose: leave the files that are only in the cloud there (nothing is downloaded), or bring everything back first (offered only when it fits)."},
 	}
 }
 
@@ -168,7 +168,7 @@ func (w *workModeScreen) Help() []helpTopic {
 	return []helpTopic{
 		{"Keep backed up", "Nothing on the MPC changes. Whenever a file in the folder changes, it's copied to the cloud."},
 		{"Cloud-backed, frees space", "The folder stays where it is in the browser and works the same, but files you haven't opened for a while are removed from the MPC once they're safely in the cloud, and download again when you open them."},
-		{"Where it goes", "In the cloud it's kept under MPCCloudSync › this MPC's name › the folder's name, so several MPCs never mix their files."},
+		{"Where it goes", "In the cloud it's kept under MPCCloudSync › this MPC's name › the folder's name (in OneDrive, inside Documents), so several MPCs never mix their files."},
 	}
 }
 
@@ -180,7 +180,7 @@ func (f *folderScreen) Help() []helpTopic {
 		{"Free up after", helpFreeUp + " Default follows the setting in Settings."},
 		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away, whatever the time setting."},
 		{"Delete from the cloud too", helpMirror},
-		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from the cloud. Bring back to the MPC downloads every file of a cloud-backed folder and makes it a plain folder again, if it fits on the drive. (Removing MPC Cloud Sync downloads nothing: files only in the cloud stay there, and the folder gets a list of them.)"},
+		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from the cloud. For a cloud-backed folder you choose: leave the files that are only in the cloud there (nothing is downloaded, and the folder gets a list of them), or bring everything back first (offered only when it fits on the drive). (Removing MPC Cloud Sync downloads nothing: files only in the cloud stay there, and the folder gets a list of them.)"},
 		{"Files with odd names", "OneDrive doesn't allow \" * : < > ? / \\ | in names. Files named with them stay on the MPC and are counted as can't sync until you rename them."},
 	}
 }

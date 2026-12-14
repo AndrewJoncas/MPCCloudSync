@@ -54,14 +54,15 @@ type Server struct {
 	srv      *httptest.Server
 
 	// Auth: device codes are approved after PendingPolls token polls (0 = at the first).
-	PendingPolls int
-	polls        map[string]int
-	tokens       map[string]bool // valid access tokens
-	refresh      map[string]bool
-	ExpiresIn    int
-	DriveType    string
-	UserName     string
-	UserEmail    string
+	PendingPolls  int
+	polls         map[string]int
+	tokens        map[string]bool // valid access tokens
+	refresh       map[string]bool
+	ExpiresIn     int
+	DriveType     string
+	UserName      string
+	DocumentsName string // the Documents folder's name (default "Documents"; "Dokumente" in German)
+	UserEmail     string
 	// Hooks for tests.
 	FailNext   map[string]int // request path prefix -> status to return once
 	Throttle   time.Duration  // pause per 16 KB of file data sent or received (demos: transfers you can watch)
@@ -416,6 +417,12 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request, p string) {
 		s.delta(w, r)
 	case p == "/me/drive/root":
 		writeJSON(w, 200, s.itemJSON(s.nodes[s.rootID]))
+	case p == "/me/drive/special/documents": // made if missing, named in the account's language
+		name := s.DocumentsName
+		if name == "" {
+			name = "Documents"
+		}
+		writeJSON(w, 200, s.itemJSON(s.mkdirs(name)))
 	case strings.HasPrefix(p, "/me/drive/root:/"):
 		rest := strings.TrimPrefix(p, "/me/drive/root:/")
 		rest = strings.TrimSuffix(rest, ":")

@@ -353,7 +353,7 @@ func overallStatus(s *app.Snapshot) (string, color.Color) {
 	if len(s.Accounts) == 0 {
 		return "Not signed in", cFaint
 	}
-	pending, offline, signin, problems, transfers := 0, false, false, 0, 0
+	pending, offline, signin, problems, transfers, ups, downs := 0, false, false, 0, 0, 0, 0
 	for _, a := range s.Accounts {
 		switch a.State {
 		case "offline":
@@ -366,6 +366,13 @@ func overallStatus(s *app.Snapshot) (string, color.Color) {
 		pending += r.Status.Pending
 		problems += r.Status.Problems
 		transfers += len(r.Status.Transfers)
+		for _, t := range r.Status.Transfers {
+			if t.Up {
+				ups++
+			} else {
+				downs++
+			}
+		}
 		if r.Problem != "" {
 			problems++
 		}
@@ -379,8 +386,12 @@ func overallStatus(s *app.Snapshot) (string, color.Color) {
 		return "Offline", cWarn
 	case transfers > 0 && pending > transfers:
 		return "Syncing, " + commas(pending) + " left", cAccent
+	case downs > 0 && ups == 0:
+		return "Downloading", cAccent
+	case ups > 0 && downs == 0:
+		return "Uploading", cAccent
 	case transfers > 0:
-		return plural(transfers, "transfer", "transfers"), cAccent
+		return "Syncing", cAccent
 	case pending > 0:
 		return plural(pending, "change waiting", "changes waiting"), cAccent
 	case problems > 0:

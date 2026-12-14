@@ -68,3 +68,24 @@ func TestDaysPad(t *testing.T) {
 		t.Fatal("still on the pad")
 	}
 }
+
+// The stop choice draws both ways out, and won't offer bringing back what doesn't fit.
+func TestStopScreen(t *testing.T) {
+	a, err := app.New(app.Options{Dir: t.TempDir(), ClientID: "t", NoMount: true, Logf: t.Logf, StatsURL: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := New(a, "1.0")
+	st := &stopScreen{rootID: "w-1", label: "Projects", measured: true, need: 4 << 30, free: 1 << 30}
+	u.mu.Lock()
+	u.Push(st)
+	u.mu.Unlock()
+	b := u.Render()
+	if s := os.Getenv("SHOTS"); s != "" {
+		os.WriteFile(filepath.Join(s, "19-stop-choice.png"), b, 0o644)
+	}
+	tap(u, 28+(1280-84)/2+28+300, 800-28-68) // Bring everything back: not enough space, so nothing happens
+	if topName(u) == "home" {
+		t.Fatal("bring back ran without room")
+	}
+}

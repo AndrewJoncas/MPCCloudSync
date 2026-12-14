@@ -51,6 +51,8 @@ func topName(u *UI) string {
 		return "update"
 	case *daysScreen:
 		return "days"
+	case *stopScreen:
+		return "stop"
 	case *activityScreen:
 		return "activity"
 	case *folderScreen:
@@ -229,7 +231,7 @@ func TestScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, "uploads", func() bool {
-		_, ok := fg.Get("/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Night Drive/Night Drive.xpj")
+		_, ok := fg.Get("/Documents/MPCCloudSync/" + a.Snapshot().DeviceName + "/Projects/Night Drive/Night Drive.xpj")
 		return ok
 	})
 	u.mu.Lock()

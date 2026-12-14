@@ -201,6 +201,9 @@ func rootState(rv app.RootView) (string, color.Color) {
 			if t.Up {
 				dir = "Uploading"
 			}
+			if t.Total < 1<<20 || len(st.Transfers) > 1 {
+				return dir, cAccent // small files come and go too fast for a percentage (it sat at 0%)
+			}
 			return fmt.Sprintf("%s %d%%", dir, t.Done*100/t.Total), cAccent
 		}
 	}
@@ -481,9 +484,17 @@ func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 		u.button(c, image.Rect(28, body.Max.Y-100, 28+bw, body.Max.Y-28), "Sign in again", true, func() { u.Push(&signInScreen{provider: acc.Provider}) })
 	}
 	id := a.id
+	hasBacked := false
+	for _, r := range s.Roots {
+		hasBacked = hasBacked || r.Account == id && r.Kind == string(vault.KindCloudBacked)
+	}
 	u.button(c, image.Rect(u.w-28-bw, body.Max.Y-100, u.w-28, body.Max.Y-28), "Sign out", false, func() {
-		u.Confirm("Sign out of "+acc.Label+"?", "Its folders leave the MPC's browser. Cloud-backed folders are downloaded and put back as plain folders first. Nothing is deleted from "+providerName(acc.Provider)+".", "Sign out", true, func() {
-			u.Do(func() error { return u.App.RemoveAccount(id) }, "Signed out")
+		if hasBacked { // ask how its cloud-backed folders come back
+			u.Push(&stopScreen{account: id, label: acc.Label})
+			return
+		}
+		u.Confirm("Sign out of "+acc.Label+"?", "Its folders leave the MPC's browser. Nothing is deleted from "+providerName(acc.Provider)+".", "Sign out", true, func() {
+			u.Do(func() error { return u.App.RemoveAccount(id, false) }, "Signed out")
 			u.Home()
 		})
 	})
@@ -921,14 +932,14 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	}
 	stop := "Stop syncing"
 	text := "It leaves the browser. Nothing is deleted from the cloud."
-	switch rv.Kind {
-	case string(vault.KindCloudBacked):
-		stop = "Bring back to the MPC"
-		text = "Every file is downloaded and " + rv.Label + " becomes a plain folder on the MPC again. The copy in the cloud stays."
-	case string(vault.KindBackup):
+	if rv.Kind == string(vault.KindBackup) {
 		text = "Changes stop being copied. The backup in the cloud stays."
 	}
 	u.button(c, image.Rect(x0, body.Max.Y-100, x1, body.Max.Y-28), stop, false, func() {
+		if rv.Kind == string(vault.KindCloudBacked) && rv.Problem == "" { // ask: leave in the cloud, or bring back
+			u.Push(&stopScreen{rootID: id, label: rv.Label})
+			return
+		}
 		u.Confirm(stop+"?", text, stop, true, func() {
 			u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Done")
 			u.Home()
