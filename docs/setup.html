@@ -23,11 +23,11 @@
   <li>Turn on <b>Enable Enhancements</b>.</li>
   <li>Turn on <b>Developer Panel</b>.</li>
 </ol>
-<p>Developer Mode also turns on the MPC's SSH server, so you can connect to the MPC from a computer on your network. Akai recommends using SSH only on trusted networks. Commands in Developer Mode have full access to the MPC's system, so enter only the commands in this guide. To turn off Developer Mode and SSH, turn off <b>Developer Panel</b> in <b>Preferences</b> &gt; <b>Enhancements</b>. For details, see Akai's <a href="https://support.akaipro.com/en/support/solutions/articles/69000885284-mpc-3-10-1-enhancements-frequently-asked-questions">MPC 3.10.1 enhancements FAQ</a>.</p>
+<p>Developer Mode also turns on the MPC's SSH server, so you can connect to the MPC from a computer on your network. Because the MPC's root account has no password by default, anyone on your network can connect while Developer Mode is on. Akai recommends using SSH only on trusted networks, and you can turn off Developer Mode when you finish. Commands in Developer Mode have full access to the MPC's system, so enter only the commands in this guide. To turn off Developer Mode and SSH, turn off <b>Developer Panel</b> in <b>Preferences</b> &gt; <b>Enhancements</b>. For details, see Akai's <a href="https://support.akaipro.com/en/support/solutions/articles/69000885284-mpc-3-10-1-enhancements-frequently-asked-questions">MPC 3.10.1 enhancements FAQ</a>.</p>
 
 <h2>Install MPC Cloud Sync</h2>
 <ol class="steps">
-  <li>Open the MPC's command line. On the MPC, tap <b>Developer</b> on the second page of the Mode Menu, or hold <b>Shift</b> and press <b>Menu</b>. Or connect from a computer with SSH, using PuTTY on Windows or Terminal on a Mac.</li>
+  <li>Open the MPC's command line. On the MPC, tap <b>Developer</b> on the second page of the Mode Menu, or hold <b>Shift</b> and press <b>Menu</b>. Or connect from a computer with SSH, using PuTTY on Windows or Terminal on a Mac. Sign in as <b>root</b>. By default, there's no password. To find the MPC's IP address, go to <b>Preferences</b> &gt; <b>Ethernet</b> or <b>Wi-Fi</b>, hold <b>Shift</b>, and then tap <b>Info</b>.</li>
   <li>Enter this command:
 <pre><code>wget -qO- mpccloudsync.joncas.me/i | sh</code></pre>
   The command downloads the right version for your MPC, checks it against its SHA-256 checksum and installs it.</li>
