@@ -14,12 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/app"
-	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
 	"github.com/andrewjoncas/mpccloudsync/internal/firmware"
 	"github.com/andrewjoncas/mpccloudsync/internal/ui"
-	"github.com/andrewjoncas/mpccloudsync/internal/web"
 )
 
 // Set at build time (-ldflags "-X main.version=... -X main.clientID=... -X main.googleID=... -X main.googleSecret=...").
@@ -35,8 +34,8 @@ func main() {
 	exeDir := filepath.Dir(exe)
 	dir := flag.String("dir", exeDir, "the addin's folder: config.json, accounts/")
 	pageDir := flag.String("page-dir", "/run/openmpc-page/slots/mpccloudsync", "the MENU tile's page folder (frame.png, input.sock)")
-	demo := flag.Bool("demo", false, "run against a built-in fake OneDrive (try the UI without an account)")
-	restore := flag.Bool("restore", false, "bring every cloud-backed folder back to a plain folder, unmount, and exit (before an uninstall)")
+	demo := flag.Bool("demo", false, "run against a built-in fake OneDrive (builds with -tags demo only)")
+	restore := flag.Bool("restore", false, "stop syncing every folder without downloading anything, and exit (before an uninstall)")
 	checkFW := flag.Bool("check-firmware", false, "say whether this MPC's firmware has the Cloud Sync tile (exit 0) or not (exit 3)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
@@ -72,14 +71,9 @@ func main() {
 
 	opt := app.Options{Dir: *dir, ClientID: clientID, GoogleID: googleID, GoogleSecret: googleSecret, Version: version, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
 	if *demo {
-		fg := fakegraph.New()
-		fg.PendingPolls = 4
-		fg.UserName, fg.UserEmail = "Demo User", "demo@outlook.com"
-		base := fg.Start()
-		demoContent(fg)
-		opt.Authority, opt.Graph, opt.ClientID = base, base+"/v1.0", "demo"
-		opt.Version = "" // no update check in the demo
-		log.Printf("demo mode: fake OneDrive at %s", base)
+		if err := demoSetup(&opt); err != nil {
+			log.Fatal(err)
+		}
 	}
 	a, err := app.New(opt)
 	if err != nil {
@@ -92,10 +86,13 @@ func main() {
 		if err := a.Start(ctx); err != nil {
 			log.Fatal(err)
 		}
-		if err := a.RestoreAll(); err != nil {
-			log.Fatalf("restore: %v", err)
+		lines, err := a.ReleaseAll()
+		for _, l := range lines {
+			fmt.Println("  " + l)
 		}
-		log.Printf("every cloud-backed folder is a plain folder again")
+		if err != nil {
+			log.Fatalf("stopping sync: %v", err)
+		}
 		return
 	}
 
@@ -103,13 +100,8 @@ func main() {
 		log.Fatal(err)
 	}
 	u := ui.New(a, version)
-	if *demo { // try the screens in a browser on the computer running the demo
-		ws := &web.Server{UI: u, Port: 8791}
-		if err := ws.Set(true); err != nil {
-			log.Printf("demo page: %v", err)
-		} else {
-			log.Printf("demo: open http://localhost:8791")
-		}
+	if *demo {
+		demoPage(u)
 	}
 
 	stop := make(chan struct{})
@@ -122,10 +114,62 @@ func main() {
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	<-sig
-	log.Printf("stopping")
-	close(stop)
-	a.Stop()
+	gone := make(chan struct{})
+	if !*demo {
+		go watchRemoved(exe, 5*time.Second, gone)
+	}
+	select {
+	case <-sig:
+		log.Printf("stopping")
+		close(stop)
+		a.Stop()
+	case <-gone:
+		// Uninstalled with the plain uninstall.sh (the Plugin Manager's way), not uninstall-cloudsync.sh: still running,
+		// so stop syncing the same safe way before anything is left half done, then remove what the uninstaller left.
+		log.Printf("the add-in's files were removed: stopping sync without downloading anything")
+		close(stop)
+		lines, err := a.ReleaseAll()
+		for _, l := range lines {
+			log.Printf("%s", l)
+		}
+		if err != nil {
+			log.Printf("stopping sync: %v (the folder's files are kept where it says)", err)
+			return
+		}
+		removeLeftovers(*dir, *pageDir)
+	}
+}
+
+// watchRemoved closes gone once the program's own file has been missing for two checks in a row. An update replaces
+// it with a rename, so it's never missing then; only an uninstall (or someone deleting the folder) removes it.
+func watchRemoved(exe string, every time.Duration, gone chan<- struct{}) {
+	missing := 0
+	for range time.Tick(every) {
+		if _, err := os.Stat(exe); os.IsNotExist(err) {
+			missing++
+		} else {
+			missing = 0
+		}
+		if missing >= 2 {
+			close(gone)
+			return
+		}
+	}
+}
+
+// removeLeftovers deletes what the plain uninstaller keeps (sign-ins, settings) and the tile's files, as
+// uninstall-cloudsync.sh does.
+func removeLeftovers(dir, pageDir string) {
+	os.RemoveAll(filepath.Join(dir, "accounts"))
+	os.Remove(filepath.Join(dir, "config.json"))
+	if tmp, _ := filepath.Glob(filepath.Join(dir, "*.json.tmp")); tmp != nil {
+		for _, f := range tmp {
+			os.Remove(f)
+		}
+	}
+	os.Remove(dir) // only if nothing else is in it
+	os.Remove("/data/mpc-addins/modeslot.d/mpccloudsync.slot")
+	os.RemoveAll(pageDir)
 }
 
 // listenTouches reads the page host's datagrams: "enter", "leave", "size W H", "down X Y", "drag X Y", "up X Y".
@@ -164,19 +208,4 @@ func listenTouches(pageDir string, u *ui.UI, seen chan<- struct{}) {
 		}
 		u.Touch(f[0], x, y)
 	}
-}
-
-func demoContent(fg *fakegraph.Server) {
-	wav := func(n int) []byte { return make([]byte, n) }
-	for _, p := range []string{"Kick Deep.wav", "Kick Punch.wav", "Snare Crack.wav", "Hat Closed.wav", "Hat Open.wav", "Clap Wide.wav"} {
-		fg.Put("/Samples/Drums/"+p, wav(48000+len(p)*1000))
-	}
-	for _, p := range []string{"Amen 170.wav", "Think Break.wav", "Pad Wash Cm.wav"} {
-		fg.Put("/Samples/Loops/"+p, wav(900000))
-	}
-	fg.Put("/Samples/Vocals/Hook Take 3.wav", wav(1500000))
-	fg.Put("/Kits/Dusty Kit.xpm", []byte("kit"))
-	fg.Put("/Kits/Lo-Fi Keys.xpm", []byte("kit"))
-	fg.Put("/Documents/Notes.txt", []byte("notes"))
-	fg.Mkdir("/Pictures")
 }

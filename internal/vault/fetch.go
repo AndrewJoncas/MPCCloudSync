@@ -286,3 +286,38 @@ func (r *Root) CloudOnlyPaths() []string {
 	sort.Strings(out)
 	return out
 }
+
+// CloudFile is a file whose current content is in the cloud only: freed up, or newer there than the MPC's copy.
+type CloudFile struct {
+	Path  string
+	Size  int64
+	Stale bool // the MPC has an older copy
+}
+
+// CloudOnlyFiles lists them, sorted by path.
+func (r *Root) CloudOnlyFiles() []CloudFile {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []CloudFile
+	for p, e := range r.ix.Entries {
+		if !e.Dir && e.RID != "" && (!e.Local || e.Stale) {
+			out = append(out, CloudFile{Path: p, Size: e.Size, Stale: e.Local && e.Stale})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
+}
+
+// NotUploaded lists the files on the MPC whose content isn't in the cloud yet, sorted.
+func (r *Root) NotUploaded() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for p, e := range r.ix.Entries {
+		if !e.Dir && e.Local && (e.Dirty || e.RID == "") {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

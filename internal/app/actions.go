@@ -647,6 +647,9 @@ func (a *App) removeSpecLocked(id string) {
 // bringBack downloads everything of a cloud-backed folder and puts it back as a plain folder.
 func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
 	s := rt.r.Spec
+	if err := roomFor(rt); err != nil {
+		return err
+	}
 	paths := rt.r.CloudOnlyPaths()
 	for i, p := range paths {
 		a.setBusy(fmt.Sprintf("Bringing %s back to the MPC: %d of %d", s.Label, i+1, len(paths)), float64(i)/float64(len(paths)))
@@ -674,25 +677,6 @@ func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
 	}
 	os.RemoveAll(s.StoreDir)
 	a.emit(vault.Event{Time: time.Now(), Kind: "info", Text: s.Label + " is a plain folder on the MPC again"})
-	return nil
-}
-
-// RestoreAll brings every cloud-backed folder back and unmounts the rest (before an uninstall).
-func (a *App) RestoreAll() error {
-	a.mu.Lock()
-	var ids []string
-	for id, rt := range a.roots {
-		if rt.r.Spec.Kind == vault.KindCloudBacked {
-			ids = append(ids, id)
-		}
-	}
-	a.mu.Unlock()
-	for _, id := range ids {
-		if err := a.RemoveRoot(id, false); err != nil {
-			return err
-		}
-	}
-	a.Stop()
 	return nil
 }
 

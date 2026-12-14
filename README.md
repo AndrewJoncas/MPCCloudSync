@@ -55,7 +55,7 @@ mpccloudsyncd (Go, static)
 
 | Path | What |
 |---|---|
-| `cmd/mpccloudsyncd` | the daemon (`--demo` runs it against a built-in fake OneDrive, with the screens in a browser at localhost:8791) |
+| `cmd/mpccloudsyncd` | the daemon (`go run -tags demo ./cmd/mpccloudsyncd --demo` runs it against a built-in fake OneDrive, with the screens in a browser at localhost:8791; release builds leave the demo out) |
 | `internal/msauth` | device code flow, token refresh |
 | `internal/onedrive` | Microsoft Graph client: items, children, root delta, ranged downloads, uploads, mkdir, move, delete |
 | `internal/qxhash` | QuickXorHash (OneDrive's content hash) |
@@ -76,10 +76,10 @@ mpccloudsyncd (Go, static)
 ```
 MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
-MPC_VST=../mpc-vst-plugins ./build.sh 1.2.0
+MPC_VST=../mpc-vst-plugins ./build.sh 1.2.1
 ```
 
-This makes `dist/MPCCloudSync-1.2.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
+This makes `dist/MPCCloudSync-1.2.1-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 
@@ -103,7 +103,8 @@ What the tests cover:
   folders (never touched locally, re-uploaded if deleted in the cloud); cloud-backed adopt and free-up; offline then
   recovery.
 - **App:** first run, sign-in, a cloud folder, a converted working folder, a backup folder, a restart (remounts, and
-  changes made while it was stopped arrive), bringing a cloud-backed folder back, and folders waiting for their drive.
+  changes made while it was stopped arrive), bringing a cloud-backed folder back, folders waiting for their drive, and
+  uninstalling offline (nothing downloaded, cloud-only files listed, unsent edits kept).
 - **Namespace helper:** a fake "MPC" in a private mount namespace sees the mount, and nothing leaks into ours.
 - **Shim:** two tiles' names, registrations, MENU list, icons, pages, frames and touches; switching between them; slot
   files; two copies loaded together.

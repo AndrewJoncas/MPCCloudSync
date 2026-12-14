@@ -1,6 +1,7 @@
 #!/bin/sh
-# MPC Cloud Sync: remove the addin safely. Cloud-backed folders are downloaded and put back as plain folders first (this
-# needs the network), then the addin's own uninstaller runs. Nothing is deleted from OneDrive.
+# MPC Cloud Sync: remove the addin safely. Every folder stops syncing first, without downloading anything: a cloud-backed
+# folder becomes a plain folder with the files that are on the MPC, plus a list of the ones that stay in the cloud.
+# Then the addin's own uninstaller runs. Nothing is deleted from OneDrive or Google Drive, and no network is needed.
 #   sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh [-y]
 D=$(cd "$(dirname "$0")" && pwd)
 set -e
@@ -8,9 +9,9 @@ echo "Stopping the Cloud Sync service..."
 systemctl stop mpccloudsync 2>/dev/null || true
 pkill -f "$D/mpccloudsyncd" 2>/dev/null || true
 sleep 1
-echo "Bringing cloud-backed folders back to the MPC (downloads anything that is in the cloud only)..."
+echo "Stopping sync (nothing is downloaded: files in the cloud stay there)..."
 if ! "$D/mpccloudsyncd" --dir "$D" --restore; then
-    echo "Couldn't bring every folder back (see above). Nothing was removed; try again with the network up." >&2
+    echo "Couldn't stop syncing every folder (see above). The add-in wasn't removed." >&2
     exit 1
 fi
 # sign-ins and settings go too: nothing of the add-in's is left on the MPC

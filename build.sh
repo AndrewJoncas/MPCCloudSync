@@ -11,7 +11,7 @@
 # gcc-aarch64-linux-gnu), python3. Go dependencies are vendored (vendor/), so no network is needed.
 set -eu
 cd "$(dirname "$0")"
-VERSION=${1:-1.2.0}
+VERSION=${1:-1.2.1}
 CLIENT_ID=${MPCCLOUDSYNC_MS_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
 MPC_VST=${MPC_VST:-../mpc-vst-plugins}
 SHIM_SRC=${SHIM_SRC:-shim}

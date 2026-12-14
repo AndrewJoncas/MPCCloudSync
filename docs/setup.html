@@ -24,10 +24,10 @@
 <summary>MPC not on the internet? Install from your computer instead.</summary>
 <ol class="steps">
   <li>On the MPC, run <code>uname -m</code>. <code>armv7l</code> means a first-generation MPC: use the <b>armv7</b> download. <code>aarch64</code> means a second-generation MPC: use the <b>aarch64</b> download.</li>
-  <li>Get <code>MPCCloudSync-1.2.0-mpc-armv7.zip</code> or <code>MPCCloudSync-1.2.0-mpc-aarch64.zip</code> from the <a href="https://github.com/AndrewJoncas/MPCCloudSync/releases/latest">latest release</a> and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
+  <li>Get <code>MPCCloudSync-1.2.1-mpc-armv7.zip</code> or <code>MPCCloudSync-1.2.1-mpc-aarch64.zip</code> from the <a href="https://github.com/AndrewJoncas/MPCCloudSync/releases/latest">latest release</a> and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
   <li>In PowerShell (Windows) or Terminal (Mac), in the folder you unzipped into, run this with your MPC's IP address:
-<pre><code>scp -O -r MPCCloudSync-1.2.0 root@YOUR-MPC-IP:/tmp/</code></pre></li>
-  <li>In your SSH window on the MPC, run <code>sh /tmp/MPCCloudSync-1.2.0/install.sh</code>.</li>
+<pre><code>scp -O -r MPCCloudSync-1.2.1 root@YOUR-MPC-IP:/tmp/</code></pre></li>
+  <li>In your SSH window on the MPC, run <code>sh /tmp/MPCCloudSync-1.2.1/install.sh</code>.</li>
 </ol>
 </details>
 
@@ -50,7 +50,13 @@
 <p>If you had the "MPC Cloud" test build, the command also moves your sign-ins and folders over and then removes the test build (the MPC restarts once more). Installing from your computer instead? Install 1.0 first, open Cloud Sync once, then run <code>sh /data/mpc-addins/mpc-cloud/uninstall.sh -y</code>.</p>
 
 <h2>Removing it</h2>
-<p>Run this on the MPC. It first downloads anything in cloud-backed folders that's only in the cloud and puts those folders back as plain folders, so it needs the internet. Nothing is deleted from OneDrive or Google Drive.</p>
+<p>Run this on the MPC. It stops syncing without downloading anything, so it works offline and never fills your drive:</p>
+<ul>
+  <li><b>Cloud-backed folders</b> become plain folders again with every file that's on the MPC. Files that were in the cloud only stay there, and the folder gets a list of them, <i>In the cloud only - MPC Cloud Sync.txt</i>, saying where to find them.</li>
+  <li><b>Backed-up folders</b> stay exactly as they are.</li>
+  <li><b>Cloud folders</b> leave the MPC's browser. If a change made on the MPC hadn't reached the cloud yet, it's kept in <i>MPC Cloud Sync - not uploaded</i> on the same drive.</li>
+</ul>
+<p>Nothing is deleted from OneDrive or Google Drive. If MPC Cloud Sync is removed another way, such as the add-in's plain <code>uninstall.sh</code>, it does the same thing on its own before it stops.</p>
 <pre><code>sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh</code></pre>
 
 </main>

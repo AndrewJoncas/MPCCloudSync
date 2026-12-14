@@ -178,7 +178,7 @@ func (f *folderScreen) Help() []helpTopic {
 		{"Free up after", helpFreeUp + " Default follows the setting in Settings."},
 		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away, whatever the time setting."},
 		{"Delete from the cloud too", helpMirror},
-		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from the cloud. Bring back to the MPC downloads every file of a cloud-backed folder and makes it a plain folder again."},
+		{"Stop syncing", "The folder leaves the browser (a cloud folder) or stops being backed up. Nothing is deleted from the cloud. Bring back to the MPC downloads every file of a cloud-backed folder and makes it a plain folder again, if it fits on the drive. (Removing MPC Cloud Sync downloads nothing: files only in the cloud stay there, and the folder gets a list of them.)"},
 		{"Files with odd names", "OneDrive doesn't allow \" * : < > ? / \\ | in names. Files named with them stay on the MPC and are counted as can't sync until you rename them."},
 	}
 }
