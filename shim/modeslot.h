@@ -140,6 +140,8 @@ extern uint32_t omm_png_size;
 void omm_set_slots(const struct omm_slot_def *defs, int n);
 // Reads the slot files in dir into defs (at most max, sorted by file name); returns how many.
 int omm_read_slot_dir(const char *dir, struct omm_slot_def *defs, int max);
+// The Plugin Manager's slot, if its app is beside the library (its start script) or in pm_dir.
+int omm_plugin_manager_def(const char *so_folder, const char *pm_dir, const char *name, struct omm_slot_def *def);
 // The free candidates for a program loaded at base, in order (at most max); returns how many.
 int omm_pick_slots(uintptr_t base, const struct omm_profile *p, uint32_t *out, int max);
 // The slot index for a ModeID, or -1.

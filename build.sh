@@ -11,7 +11,7 @@
 # gcc-aarch64-linux-gnu), python3. Go dependencies are vendored (vendor/), so no network is needed.
 set -eu
 cd "$(dirname "$0")"
-VERSION=${1:-1.2.1}
+VERSION=${1:-1.2.2}
 CLIENT_ID=${MPCCLOUDSYNC_MS_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
 MPC_VST=${MPC_VST:-../mpc-vst-plugins}
 SHIM_SRC=${SHIM_SRC:-shim}
@@ -43,7 +43,7 @@ pkg() {   # arch goarch goarm cc
     esac
     ${cc%gcc}strip "$st/modeslot.so"
     cp packaging/addin.manifest packaging/tile.slot packaging/mpccloudsync-start.sh packaging/uninstall-cloudsync.sh \
-       SETUP.md NOTICE.md internal/ui/fonts/OFL-TitilliumWeb.txt "$BUILD/assets/icon.png" "$BUILD/assets/page.png" "$st/"
+       SETUP.md NOTICE.md internal/ui/fonts/OFL-TitilliumWeb.txt "$BUILD/assets/icon.png" "$BUILD/assets/tile-page.png" "$st/"
     python3 "$MPC_VST/tools/release_addin.py" --dir "$st" --version "$VERSION" --license MIT --repo AndrewJoncas/MPCCloudSync \
         --about "OneDrive and Google Drive on the MPC: OneDrive folders in the browser (files download when you open them), MPC folders backed up or cloud-backed, and a Cloud Sync tile in MENU with QR sign-in." \
         --requires "An SD card or external drive (the internal drive is not used). MPC OS 3.10.1 (the version with app tiles in MENU; others are refused). FUSE in the kernel for cloud folders. Addin Restore so it comes back after a reboot on Gen2." \

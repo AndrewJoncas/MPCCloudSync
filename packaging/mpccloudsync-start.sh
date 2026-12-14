@@ -3,6 +3,9 @@
 # LD_PRELOAD, each time MPC starts. The daemon runs in its own transient unit, so it outlives MPC restarts (uploads carry
 # on, mounts stay) and a crash restarts it.
 D=$(cd "$(dirname "$0")" && pwd)
+# Before 1.2.2 the tile's picture was page.png, which a tile shim takes for the Plugin Manager's (a second tile named
+# "Plugin Manager" that opened Cloud Sync). Updating doesn't remove it; this does, from the next MPC start on.
+rm -f "$D/page.png"
 U=mpccloudsync
 BIN="$D/mpccloudsyncd"
 log() { echo "mpccloudsync: $*" >&2; }

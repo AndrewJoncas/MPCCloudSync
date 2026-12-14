@@ -6,10 +6,10 @@
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
 # Options are passed to the installer: -y (don't ask), -n (don't restart MPC).
 set -e
-VERSION=1.2.1
+VERSION=1.2.2
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=b4e29aff2362bdad92f1a7698654c2809a7bdefa356241d069c4e4cb6a6012bf
-SHA_aarch64=d176997154b4a48b8d6e739858046c09ab5a6566864e9b803e6b7a11d62f5941
+SHA_armv7=00c066834441bc32af7a840182d0c7596c1a9a2c5c1a7d1d727ed9297b1224db
+SHA_aarch64=0859db4cc2000a30c98d7c8b066364a2c010f013be02cb86cdc5ffe18e92a201
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
@@ -37,6 +37,9 @@ unzip -q "$W/$Z" -d "$W"
 P="$W/MPCCloudSync-$VERSION"
 chmod +x "$P/mpccloudsyncd"
 "$P/mpccloudsyncd" --check-firmware || die "nothing was installed"
+# Up to 1.2.1 the tile's picture was page.png, which made another addin's copy of the tile shim show a second tile
+# named "Plugin Manager". The installer doesn't remove files a new version no longer has, so remove it here.
+rm -f /data/mpc-addins/mpccloudsync/page.png
 sh "$P/install.sh" "$@"
 
 # The test build: 1.0 copies its sign-ins and folders when it first starts; once that has happened, remove it.

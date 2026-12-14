@@ -524,15 +524,18 @@ static int parse_slot(const char *path, struct omm_slot_def *out)
 }
 
 // The Plugin Manager's slot, as before: its files next to this library, or the Plugin Manager app installed.
-static int plugin_manager_def(const char *so_folder, const char *name, struct omm_slot_def *def)
+// The Plugin Manager's slot: its app is next to this library or in pm_dir. Next to the library only its start script
+// counts: another addin's copy of this library may sit beside a page.png of its own (MPC Cloud Sync 1.0-1.2 did, and
+// got a second tile named "Plugin Manager" that opened its own page).
+int omm_plugin_manager_def(const char *so_folder, const char *pm_dir, const char *name, struct omm_slot_def *def)
 {
-    const char *dirs[2] = {so_folder, PM_APP_DIR};
+    const char *dirs[2] = {so_folder, pm_dir};
     for (int i = 0; i < 2; i++) {
-        if (!dirs[i][0]) continue;
+        if (!dirs[i] || !dirs[i][0]) continue;
         char page[256], start[256];
         snprintf(page, sizeof page, "%.230s/page.png", dirs[i]);
         snprintf(start, sizeof start, "%.230s/" APP_START, dirs[i]);
-        if (access(page, R_OK) != 0 && access(start, R_OK) != 0) continue;
+        if (access(start, R_OK) != 0 && (i == 0 || access(page, R_OK) != 0)) continue;
         memset(def, 0, sizeof *def);
         snprintf(def->name, sizeof def->name, "%s", name);
         snprintf(def->page_png, sizeof def->page_png, "%s", page);
@@ -607,7 +610,7 @@ __attribute__((constructor)) static void omm_init(void)
     struct omm_slot_def want[OMM_MAX_SLOTS];
     int n = 0;
     const char *pm_name = "Plugin Manager";
-    if (plugin_manager_def(dir, pm_name, &want[0])) n = 1;
+    if (omm_plugin_manager_def(dir, PM_APP_DIR, pm_name, &want[0])) n = 1;
     // this library's own addin's tile ("tile.slot" beside it), then every registered one
     struct omm_slot_def more[OMM_MAX_SLOTS * 2];
     int m = 0;
