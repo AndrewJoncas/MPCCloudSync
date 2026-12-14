@@ -98,11 +98,11 @@ func (st *stopScreen) verb() string {
 func (st *stopScreen) run(u *UI, bringBack bool) {
 	id, acct := st.rootID, st.account
 	if acct != "" {
-		u.Do(func() error { return u.App.RemoveAccount(acct, bringBack) }, "Signed out")
+		u.Do(func() error { return u.App.RemoveAccount(acct, bringBack) }, "Signed out.")
 	} else if bringBack {
-		u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Done")
+		u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Stopped syncing the folder.")
 	} else {
-		u.Do(func() error { return u.App.RemoveRootLeaveInCloud(id) }, "Done")
+		u.Do(func() error { return u.App.RemoveRootLeaveInCloud(id) }, "Stopped syncing the folder.")
 	}
 	u.Home()
 }

@@ -322,9 +322,10 @@ func (r *Root) NotUploaded() []string {
 	return out
 }
 
-// ProblemFile is a file that can't sync, and why ("" for a left file changed since).
+// ProblemFile is a file that can't sync, and why ("" for a left file changed since), with the cloud's own words.
 type ProblemFile struct {
 	Path, Why string
+	Tech      string
 	Dir       bool
 	Left      bool // left on the MPC only, by choice
 }
@@ -339,7 +340,11 @@ func (r *Root) ProblemFiles(most int, left bool) []ProblemFile {
 		if p == "" || e.Left != left || !left && e.Err == "" {
 			continue
 		}
-		out = append(out, ProblemFile{Path: p, Why: e.Err, Dir: e.Dir, Left: e.Left})
+		pf := ProblemFile{Path: p, Why: e.Err, Dir: e.Dir, Left: e.Left}
+		if e.Err != "" && !IsNameProblem(e.Err) {
+			pf.Tech = e.Tech
+		}
+		out = append(out, pf)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	if len(out) > most {

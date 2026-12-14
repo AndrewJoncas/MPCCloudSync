@@ -9,10 +9,10 @@
 # Everything is in main(), so sh has read the whole script before anything runs (it may come through a pipe).
 main() {
 set -e
-VERSION=1.2.12
+VERSION=1.2.13
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=bfb3f42618ab9855c9acc9c0342f9989cce1c936ecf27c46365c6c8906a18f62
-SHA_aarch64=544e9f3c50ee7fb0cf88de6104fb4194b4cc8f72913960227710d965bd33b436
+SHA_armv7=c542c50962290f08717aec233131723b335f2178b85c0dd8e8d9055ab441e62b
+SHA_aarch64=cc56e6830d69da226be40b890d2d18048232dd409413b62a353c66c069b85d92
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 

@@ -645,8 +645,12 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 		chunk = 32 * 320 << 10 // 10 MiB
 	}
 	var off int64
+	// An upload that doesn't finish is cancelled, even when Cloud Sync is stopping: an unfinished upload session holds
+	// the file's name in OneDrive ("A file with the same name is currently being uploaded") until it expires.
 	cancelSession := func() {
-		req, _ := http.NewRequest("DELETE", sess.UploadURL, nil)
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(cctx, "DELETE", sess.UploadURL, nil)
 		if resp, err := c.bulk().Do(req); err == nil {
 			resp.Body.Close()
 		}
@@ -659,9 +663,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 		resp, err := c.do(ctx, request{method: "PUT", url: sess.UploadURL, raw: io.NewSectionReader(r, off, n), rawLen: n, bulk: true,
 			headers: map[string]string{"Content-Range": fmt.Sprintf("bytes %d-%d/%d", off, off+n-1, size)}})
 		if err != nil {
-			if ctx.Err() == nil {
-				cancelSession()
-			}
+			cancelSession()
 			return cloud.Item{}, err
 		}
 		if resp.StatusCode == http.StatusAccepted {

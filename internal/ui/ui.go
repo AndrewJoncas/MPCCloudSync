@@ -124,6 +124,13 @@ func (u *UI) Toast(s string) {
 	u.Invalidate()
 }
 
+// Fail shows an error in a dialog that stays until it's closed: an error is read, not glanced at.
+func (u *UI) Fail(err error) {
+	u.toast = ""
+	u.modal = &modal{title: "Couldn't complete the action", text: err.Error(), yes: "OK"}
+	u.Invalidate()
+}
+
 // Confirm asks a question in a dialog.
 func (u *UI) Confirm(title, text, yes string, danger bool, onYes func()) {
 	u.modal = &modal{title: title, text: text, yes: yes, no: "Cancel", danger: danger, onYes: onYes}
@@ -144,7 +151,7 @@ func (u *UI) Do(f func() error, okText string) {
 		err := f()
 		u.mu.Lock()
 		if err != nil {
-			u.Toast(err.Error())
+			u.Fail(err)
 		} else if okText != "" {
 			u.Toast(okText)
 		}
@@ -158,7 +165,7 @@ func (u *UI) DoMsg(f func() (string, error)) {
 		msg, err := f()
 		u.mu.Lock()
 		if err != nil {
-			u.Toast(err.Error())
+			u.Fail(err)
 		} else if msg != "" {
 			u.Toast(msg)
 		}
@@ -271,12 +278,12 @@ func (u *UI) renderLocked(s *app.Snapshot) []byte {
 	u.updateNotice(s)
 	if !u.toldUpdate && u.shown && s.UpdatedFrom != "" {
 		u.toldUpdate = true
-		u.Toast("Cloud Sync is updated to " + u.Version)
+		u.Toast("Cloud Sync is updated to " + u.Version + ".")
 	}
 	if s.Busy != "" {
 		u.busyBar(c, s)
 	}
-	if u.toast != "" && time.Since(u.toastAt) < 5*time.Second {
+	if u.toast != "" && time.Since(u.toastAt) < 3*time.Second {
 		u.drawToast(c)
 	} else {
 		u.toast = ""
@@ -427,20 +434,26 @@ func (u *UI) busyBar(c *Canvas, s *app.Snapshot) {
 	}
 }
 
+// drawToast shows a short confirmation as a small card in the middle of the screen, with a check mark, for a few
+// seconds; tapping it closes it. It covers no title or button for long, and errors use a dialog instead (Fail).
 func (u *UI) drawToast(c *Canvas) {
-	// over the header (bottom bars hold the main buttons); tap to close
-	// over the header's title, clear of the back button and the header's own buttons
-	x0, x1 := 96, u.w-120
-	if _, ok := u.top().(*homeScreen); ok {
-		x1 = u.w - 320
+	maxText := 520
+	lines := Wrap(u.toast, maxText, 24, true)
+	tw := 0
+	for _, l := range lines {
+		tw = max(tw, TextWidth(l, 24, true))
 	}
-	lines := Wrap(u.toast, x1-x0-48, 24, true)
-	h := max(64, 22+34*len(lines))
-	r := image.Rect(x0, 6, x1, 6+h)
-	c.RoundRect(r, 14, cAccentD)
+	w := 32 + 40 + 16 + tw + 36
+	h := max(84, 28+34*len(lines)+16)
+	r := image.Rect((u.w-w)/2, (u.h-h)/2, (u.w+w)/2, (u.h+h)/2)
+	c.RoundRect(r.Add(image.Pt(0, 6)).Inset(-6), 22, rgb(0x08, 0x09, 0x0b)) // shadow
+	c.RoundRect(r.Inset(-2), 20, cLine)
+	c.RoundRect(r, 18, cPanel2)
+	c.Circle(r.Min.X+32+20, r.Min.Y+h/2, 20, cGood)
+	c.iconCheck(r.Min.X+32+20, r.Min.Y+h/2, 22, cWhite)
 	y := r.Min.Y + (h-34*len(lines))/2 + 25
 	for _, l := range lines {
-		c.Text(x0+24, y, l, 24, true, cWhite)
+		c.Text(r.Min.X+32+40+16, y, l, 24, true, cText)
 		y += 34
 	}
 	u.onTap(r, func() { u.toast = "" })

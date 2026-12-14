@@ -355,6 +355,28 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// OpenUpload starts an upload session for parentPath/name and leaves it unfinished, like one cut off by a restart.
+func (s *Server) OpenUpload(parentPath, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.byPath(parentPath)
+	s.sessions[newID()] = &session{parent: p.id, name: name}
+}
+
+// Sessions counts the upload sessions still open.
+func (s *Server) Sessions() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sessions)
+}
+
+// ExpireUploads ends every unfinished upload session, as OneDrive does when they time out.
+func (s *Server) ExpireUploads() {
+	s.mu.Lock()
+	s.sessions = map[string]*session{}
+	s.mu.Unlock()
+}
+
 // Approve lets pending device-code sign-ins finish at their next poll.
 func (s *Server) Approve() {
 	s.mu.Lock()
@@ -691,6 +713,12 @@ func (s *Server) newSession(w http.ResponseWriter, r *http.Request, parent, name
 	if existing == "" && body.Item.Behavior == "fail" && s.childNamed(parent, name) != nil {
 		writeErr(w, 409, "nameAlreadyExists", "exists")
 		return
+	}
+	for _, o := range s.sessions { // like OneDrive, an unfinished upload holds its name until it's cancelled or expires
+		if existing == "" && o.existing == "" && o.parent == parent && strings.EqualFold(o.name, name) {
+			writeErr(w, 409, "nameAlreadyExists", "A file with the same name is currently being uploaded. Change the filename and try to save again.")
+			return
+		}
 	}
 	sid := newID()
 	ss := &session{parent: parent, name: name, existing: existing}

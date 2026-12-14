@@ -75,6 +75,9 @@ func (p *problemsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		if folder != "" {
 			h += 28 * len(Wrap("in "+folder, tw, 20, false))
 		}
+		if pf.Tech != "" {
+			h += 24
+		}
 		h = max(h, 100)
 		if y+h > bottom {
 			c.Text(x, y+30, "...and more", 22, false, cDim)
@@ -86,7 +89,10 @@ func (p *problemsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		if folder != "" {
 			yy = c.Paragraph(x+24, yy, tw, "in "+folder, 20, false, cDim, 28)
 		}
-		c.Paragraph(x+24, yy+4, tw, line, 20, true, lineCol, 28)
+		yy = c.Paragraph(x+24, yy+4, tw, line, 20, true, lineCol, 28)
+		if pf.Tech != "" {
+			c.TextIn(image.Rect(x+24, yy-18, x+24+tw, yy+4), "Details: "+pf.Tech, 18, false, cFaint)
+		}
 		u.button(c, image.Rect(x+w-320, y+(h-64)/2, x+w-20, y+(h-64)/2+64), btn, false, act)
 		y += h + 12
 		return true

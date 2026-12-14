@@ -1000,3 +1000,55 @@ func TestRewordReason(t *testing.T) {
 		}
 	}
 }
+
+// An upload cut off part way (Cloud Sync stopping for a restart or an update) is cancelled in OneDrive, so it doesn't
+// hold the file's name. And a name OneDrive still holds for an unfinished upload (after a power cut, say) doesn't
+// make the file "can't sync": it waits, is tried again later, and uploads once OneDrive lets the name go.
+func TestUnfinishedUploadsDontHoldNames(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	r.Push(context.Background())
+
+	// stopping part way
+	g.fg.Throttle = 2 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(30*time.Millisecond, cancel)
+	data := bytes.Repeat([]byte("x"), 4000)
+	g.prov.Upload(ctx, r.ix.RootRID, "cut.wav", bytes.NewReader(data), int64(len(data)), time.Now(), "", "", nil)
+	g.fg.Throttle = 0
+	if n := g.fg.Sessions(); n != 0 {
+		t.Fatalf("%d upload sessions left open after stopping", n)
+	}
+
+	// a name OneDrive still holds
+	defer func(d time.Duration) { HeldRetry = d }(HeldRetry)
+	HeldRetry = time.Hour
+	g.fg.OpenUpload("/P", "big.wav")
+	os.WriteFile(filepath.Join(r.FilesDir(), "big.wav"), data, 0o644)
+	r.Adopt()
+	for i := 0; i < 4; i++ {
+		time.Sleep(5 * time.Millisecond)
+		r.Push(context.Background())
+	}
+	if st := r.Status(); st.Problems != 0 || st.Pending != 1 {
+		t.Fatalf("while the name is held: %+v", st)
+	}
+	if _, ok := g.fg.Get("/P/big.wav"); ok {
+		t.Fatal("uploaded while the name was held")
+	}
+	held := false
+	g.evMu.Lock()
+	for _, e := range g.events {
+		held = held || strings.Contains(e.Text, "holding this name")
+	}
+	g.evMu.Unlock()
+	if !held {
+		t.Fatal("no word in the history about the held name")
+	}
+	g.fg.ExpireUploads()
+	r.RetryProblems() // Try again (or the wait running out)
+	r.Push(context.Background())
+	if b, ok := g.fg.Get("/P/big.wav"); !ok || len(b) != len(data) {
+		t.Fatalf("not uploaded once the name was free: %v", r.Status())
+	}
+}

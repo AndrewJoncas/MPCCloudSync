@@ -31,6 +31,8 @@ type Entry struct {
 	// Left: the person chose Leave on the MPC only for it (it couldn't sync). It isn't synced, warned about or freed
 	// up until they choose Sync it again; a file keeps its waiting upload, so it never leaves the MPC.
 	Left bool `json:"left,omitempty"`
+	// Tech: the cloud's own words for the last failure behind Err, for a Details line.
+	Tech string `json:"tech,omitempty"`
 	ino  uint64
 }
 

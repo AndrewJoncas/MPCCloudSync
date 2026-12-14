@@ -82,7 +82,7 @@ func (d *daysScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 
 func (d *daysScreen) save(u *UI, days int) {
 	if err := d.set(days); err != nil { // a config save: quick, and done here so the screen closes with it
-		u.Toast(err.Error())
+		u.Fail(err)
 		return
 	}
 	u.Pop()

@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Clearer wording throughout, based on the Microsoft Writing Style Guide. Folder errors now say what happened and what to do, with technical details on a separate line.",
+  "message": "Fixed: Files whose upload was cut off by a restart no longer fail with \"not found\". Confirmations appear as a small card, and errors appear in a dialog.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

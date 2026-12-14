@@ -517,7 +517,7 @@ func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 			return
 		}
 		u.Confirm("Sign out of "+acc.Label+"?", "Its folders are removed from the MPC's Browser. Nothing is deleted from "+providerName(acc.Provider)+".", "Sign out", true, func() {
-			u.Do(func() error { return u.App.RemoveAccount(id, false) }, "Signed out")
+			u.Do(func() error { return u.App.RemoveAccount(id, false) }, "Signed out.")
 			u.Home()
 		})
 	})
@@ -548,12 +548,12 @@ func (d *driveScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsh
 		}
 		u.row(c, image.Rect(28, y, u.w-28, y+96), dr.Label, sub, right, cGood, func() {
 			if err := u.App.SetStorageDrive(dr.Path); err != nil {
-				u.Toast(err.Error())
+				u.Fail(err)
 				return
 			}
 			u.Pop()
 			if d.firstRun {
-				u.Toast("Cloud files are kept on " + dr.Label)
+				u.Toast("Cloud files are kept on " + dr.Label + ".")
 			}
 		})
 		y += 108
@@ -971,7 +971,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	x0, x1 := 668, u.w-28
 	ay := body.Min.Y + 24
 	id := rv.ID
-	u.button(c, image.Rect(x0, ay, x0+(x1-x0)/2-8, ay+72), "Sync now", true, func() { u.App.SyncNow(id); u.Toast("Checking now") })
+	u.button(c, image.Rect(x0, ay, x0+(x1-x0)/2-8, ay+72), "Sync now", true, func() { u.App.SyncNow(id); u.Toast("Checking the cloud now.") })
 	pauseLabel := "Pause"
 	if rv.Paused {
 		pauseLabel = "Resume"
@@ -1006,7 +1006,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		ay += 108
 		u.button(c, image.Rect(x0, ay, x1, ay+72), "Free up space now", false, func() {
 			u.Confirm("Free up space now?", "Every file in "+rv.Label+" that's safely in the cloud is removed from the MPC. The files remain in the Browser and download when you open them.", "Free up", false, func() {
-				u.DoMsg(func() (string, error) { return "Freed up " + formatBytes(u.App.FreeUpNow(id)), nil })
+				u.DoMsg(func() (string, error) { return "Freed up " + formatBytes(u.App.FreeUpNow(id)) + ".", nil })
 			})
 		})
 		ay += 92
@@ -1029,7 +1029,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 			return
 		}
 		u.Confirm(stop+"?", text, stop, true, func() {
-			u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Done")
+			u.Do(func() error { return u.App.RemoveRoot(id, false) }, "Stopped syncing the folder.")
 			u.Home()
 		})
 	})
@@ -1061,7 +1061,7 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		func() {
 			u.Push(&daysScreen{title: "Free up after (default)", cur: days, set: u.App.SetFreeUpDays})
 		})
-	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
+	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default. Each folder can have its own setting.")
 	y += 108
 	upd := s.Update
 	if upd == nil {

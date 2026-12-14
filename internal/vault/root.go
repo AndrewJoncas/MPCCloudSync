@@ -105,10 +105,11 @@ type Root struct {
 
 	mu        sync.Mutex
 	relistMu  sync.Mutex
-	saveMu    sync.Mutex          // one index save at a time: two at once could leave a cut-off index
-	hashed    map[string]hashMemo // hashes worked out before taking r.mu (prehash), by local path
-	fails     map[*Entry]int      // failures in a row, before a file is set aside as can't sync
-	Recovered string              // set when the saved index couldn't be read and was rebuilt (why)
+	saveMu    sync.Mutex           // one index save at a time: two at once could leave a cut-off index
+	hashed    map[string]hashMemo  // hashes worked out before taking r.mu (prehash), by local path
+	fails     map[*Entry]int       // failures in a row, before a file is set aside as can't sync
+	held      map[*Entry]time.Time // the cloud holds the name for an unfinished upload: don't try before then
+	Recovered string               // set when the saved index couldn't be read and was rebuilt (why)
 	ix        *index
 	files     string // where local copies live (backup: the folder itself)
 	open      map[*Entry]int
@@ -271,6 +272,10 @@ func (r *Root) RetryProblems() int {
 		}
 	}
 	r.fails = nil
+	if len(r.held) > 0 {
+		r.held = nil
+		n++
+	}
 	if n > 0 {
 		r.markDirty()
 	}
@@ -1148,6 +1153,17 @@ func (r *Root) Push(ctx context.Context) error {
 			}
 			continue
 		}
+		if errors.Is(d.err, errNameHeld) {
+			r.mu.Lock()
+			if r.held == nil {
+				r.held = map[*Entry]time.Time{}
+			}
+			r.held[d.j.e] = r.now().Add(HeldRetry)
+			r.mu.Unlock()
+			r.emit("info", d.j.path, "OneDrive is still holding this name for an earlier upload that didn't finish. "+
+				"Cloud Sync tries again in 30 minutes.", 0)
+			continue
+		}
 		r.emit("error", d.j.path, d.err.Error(), 0)
 		r.mu.Lock()
 		if d.j.e != nil && r.ix.get(d.j.path) == d.j.e {
@@ -1158,7 +1174,7 @@ func (r *Root) Push(ctx context.Context) error {
 			}
 			r.fails[d.j.e]++
 			if r.fails[d.j.e] >= 3 {
-				d.j.e.Err = shortErr(d.err)
+				d.j.e.Err, d.j.e.Tech = shortErr(d.err), d.err.Error()
 				delete(r.fails, d.j.e)
 			}
 		}
@@ -1223,6 +1239,14 @@ func rewordReason(why string) string {
 	}
 	return reason
 }
+
+// errNameHeld: the cloud refused a new file's name, but nothing of that name is there. OneDrive does this while an
+// earlier upload of the same name is unfinished (for example, Cloud Sync restarted part way), until that upload
+// expires. Such a file waits HeldRetry and is tried again; it doesn't count toward being set aside.
+var errNameHeld = errors.New("the cloud is holding this name for an unfinished upload")
+
+// HeldRetry is how long a file whose name the cloud holds waits before it's tried again.
+var HeldRetry = 30 * time.Minute
 
 // IsNameProblem reports a reason that is about the name (retrying doesn't help; only a rename would).
 func IsNameProblem(why string) bool { return strings.HasPrefix(why, NameNotAllowed) }
@@ -1293,7 +1317,7 @@ func (r *Root) nextJob(parallel bool) (job, bool) {
 	}
 	now := r.now()
 	for p, e := range r.ix.Entries {
-		if p == "" || e.Err != "" || e.Left || r.claimed[p] {
+		if p == "" || e.Err != "" || e.Left || r.claimed[p] || now.Before(r.held[e]) {
 			continue
 		}
 		parent := r.ix.get(parentOf(p))
@@ -1581,6 +1605,11 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 	case errors.Is(err, cloud.ErrConflict):
 		// a file of that name appeared in the cloud
 		existing, ferr := findChild(ctx, p, parentRID, name)
+		if ferr == cloud.ErrNotFound { // findChild's own answer: the folder is there, the name isn't
+			// nothing of that name is there: OneDrive holds the name for an earlier upload of this file that never
+			// finished (a restart part way), until that upload expires
+			return fmt.Errorf("%w: %v", errNameHeld, err)
+		}
 		if ferr != nil {
 			return ferr
 		}
