@@ -321,3 +321,25 @@ func (r *Root) NotUploaded() []string {
 	sort.Strings(out)
 	return out
 }
+
+// ProblemFile is a file that can't sync, and why.
+type ProblemFile struct {
+	Path, Why string
+}
+
+// ProblemFiles lists files that can't sync (at most most), sorted by path.
+func (r *Root) ProblemFiles(most int) []ProblemFile {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []ProblemFile
+	for p, e := range r.ix.Entries {
+		if p != "" && e.Err != "" {
+			out = append(out, ProblemFile{Path: p, Why: e.Err})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	if len(out) > most {
+		out = out[:most]
+	}
+	return out
+}

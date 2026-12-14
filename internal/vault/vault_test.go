@@ -740,3 +740,22 @@ func TestPauseStopsUploading(t *testing.T) {
 		t.Fatalf("after Resume: %+v", st)
 	}
 }
+
+// Making a folder cloud-backed (or rebuilding its file list) doesn't free up old files right away: their dates say
+// when they were changed, not opened, so Free up after counts from now. Free up space now still frees them.
+func TestAdoptedOldFilesStay(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	f := filepath.Join(r.FilesDir(), "old song.xpj")
+	os.WriteFile(f, []byte("from last year"), 0o644)
+	old := time.Now().AddDate(-1, 0, 0)
+	os.Chtimes(f, old, old)
+	r.Adopt()
+	g.sync(r)
+	if n := r.FreeUp(false); n != 0 {
+		t.Fatalf("freed %d bytes of a folder just made cloud-backed", n)
+	}
+	if r.FreeUp(true) == 0 {
+		t.Fatal("Free up space now freed nothing")
+	}
+}

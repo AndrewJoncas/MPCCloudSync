@@ -242,7 +242,9 @@ func (r *Root) Adopt() error {
 		if r.ix.get(f.rel) != nil {
 			continue
 		}
-		e := &Entry{Dir: f.fi.IsDir(), Local: true, Size: f.fi.Size(), MTime: f.fi.ModTime(), LMTime: f.fi.ModTime()}
+		// Free up after counts from now: when a file was last opened isn't known, and its date says when it was
+		// last changed, not used (an old project you play every day would go first).
+		e := &Entry{Dir: f.fi.IsDir(), Local: true, Size: f.fi.Size(), MTime: f.fi.ModTime(), LMTime: f.fi.ModTime(), Access: r.now()}
 		if !e.Dir {
 			e.Dirty = true
 			e.Size = f.fi.Size()

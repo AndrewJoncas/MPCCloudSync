@@ -758,6 +758,7 @@ type RootView struct {
 	KeepLocal, Paused, MirrorDeletes       bool
 	FreeUpDays                             int
 	Problem                                string
+	ProblemFiles                           []vault.ProblemFile // files that can't sync (a few), with why
 	Status                                 vault.Status
 }
 
@@ -822,6 +823,9 @@ func (a *App) Snapshot() Snapshot {
 		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
 			FreeUpDays: sp.FreeUpDays, Status: rt.r.Status()}
+		if v.Status.Problems > 0 {
+			v.ProblemFiles = rt.r.ProblemFiles(4)
+		}
 		rt.mnt.Lock()
 		v.Problem = rt.mountErr
 		hidden := rt.hidden
