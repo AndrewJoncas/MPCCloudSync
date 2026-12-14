@@ -1,5 +1,9 @@
 {
   "version": "@VERSION@",
   "message": "",
-  "notices": []
+  "notices": [],
+  "downloads": {
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-aarch64.zip", "sha256": "@SHA_aarch64@"}
+  }
 }

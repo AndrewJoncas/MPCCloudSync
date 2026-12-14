@@ -101,7 +101,8 @@ const (
 		"version, it says so here and once when the MPC starts. It also adds this MPC to an install count: a random " +
 		"number made on this MPC, the version and the type of chip, so the author can see how many MPCs run each version. " +
 		"Nothing about you, your accounts or your files is sent. Turn this off to stop both. " +
-		"Updating is up to you: run the install command again over SSH."
+		"Updating is up to you: tap Update now when it offers one. It downloads the new version over a checked " +
+		"connection, checks it against its SHA-256 and asks before installing. Running the install command again works too."
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +
 		"no cloud folders are set up."
@@ -217,7 +218,11 @@ func (u *UI) updateNotice(s *app.Snapshot) {
 		if up.Message != "" {
 			text += up.Message + " "
 		}
-		text += "To update, run the install command again over SSH: see mpccloudsync.joncas.me/setup.html."
+		if up.CanUpdate {
+			text += "Tap Update now to get it, or later in Settings."
+		} else {
+			text += "To update, run the install command again: see mpccloudsync.joncas.me/setup.html."
+		}
 	}
 	for _, n := range up.Notices {
 		if text != "" {
@@ -225,5 +230,9 @@ func (u *UI) updateNotice(s *app.Snapshot) {
 		}
 		text += n
 	}
-	u.modal = &modal{title: title, text: text + "\n\nYou can turn update checks off in Settings.", yes: "Got it"}
+	m := &modal{title: title, text: text + "\n\nYou can turn update checks off in Settings.", yes: "Got it"}
+	if up.Newer != "" && up.CanUpdate {
+		m.yes, m.no, m.onYes = "Update now", "Later", func() { u.Push(&updateScreen{}) }
+	}
+	u.modal = m
 }

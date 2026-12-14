@@ -26,9 +26,16 @@ var DefaultStatsURL = "https://docs.google.com/forms/d/e/1FAIpQLSfyinVt2TYuZW4xF
 
 // Latest is docs/latest.json: the newest version, what's new in it, and notices for older installs.
 type Latest struct {
-	Version string   `json:"version"`
-	Message string   `json:"message,omitempty"`
-	Notices []Notice `json:"notices,omitempty"`
+	Version   string              `json:"version"`
+	Message   string              `json:"message,omitempty"`
+	Notices   []Notice            `json:"notices,omitempty"`
+	Downloads map[string]Download `json:"downloads,omitempty"` // by chip: "armv7", "aarch64"
+}
+
+// Download is a release zip for one chip, and its SHA-256.
+type Download struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
 }
 
 // Notice is a message for installs older than Before (every install when Before is empty).
@@ -45,6 +52,8 @@ type UpdateView struct {
 	Message   string    // what's new in it
 	Notices   []string  // notices for this version
 	CheckedAt time.Time // last successful check
+	CanUpdate bool         // Update now can install Newer on this MPC
+	Install   *InstallView // Update now, while it runs
 }
 
 // SetCheckUpdates turns the update check on or off (on by default).
@@ -71,12 +80,18 @@ func (a *App) updateView() *UpdateView {
 	if l := a.latest; l != nil && v.On {
 		if newer(l.Version, a.opt.Version) {
 			v.Newer, v.Message = l.Version, l.Message
+			d, ok := l.Downloads[a.arch()]
+			v.CanUpdate = ok && d.URL != "" && len(d.SHA256) == 64
 		}
 		for _, n := range l.Notices {
 			if n.Text != "" && (n.Before == "" || newer(n.Before, a.opt.Version)) {
 				v.Notices = append(v.Notices, n.Text)
 			}
 		}
+	}
+	if a.inst != nil {
+		iv := *a.inst
+		v.Install = &iv
 	}
 	return v
 }

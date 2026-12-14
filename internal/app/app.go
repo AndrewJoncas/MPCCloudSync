@@ -48,6 +48,11 @@ type Options struct {
 	UpdateURL    string        // default DefaultUpdateURL
 	UpdateFirst  time.Duration // first update check this long after start (default 20 s, for the network to come up)
 	StatsURL     string        // where the install count goes (default DefaultStatsURL; "-" for none)
+	// Update now: where the download is unpacked (default /tmp), this MPC's chip as named in latest.json (default
+	// from the build), and how the install is started so it outlives this process (default systemd-run).
+	UpdateTmp   string
+	Arch        string
+	RunDetached func(script string) error
 }
 
 type account struct {
@@ -98,6 +103,8 @@ type App struct {
 	changed   chan struct{}
 	ctx       context.Context
 	latest    *Latest // the newest version, from the last update check
+	inst      *InstallView // Update now, while it runs
+	instDir   string       // its working folder
 	checkedAt time.Time
 	pingedAt  time.Time // last install count sent
 	updWake   chan struct{}

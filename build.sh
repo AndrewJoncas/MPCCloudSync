@@ -60,5 +60,5 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA_armv7@/$(sha armv7)/" -e "s/@SHA_aarch
 cp docs/get.sh docs/i   # the same script at a short address, for typing on the MPC (MENU > Developer)
 # docs/latest.json, what the update check reads: this version (edit packaging/latest.json.in for a message, or a
 # notice for older versions: {"text": "...", "before": "1.2.0"}).
-sed -e "s/@VERSION@/$VERSION/" packaging/latest.json.in > docs/latest.json
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHA_armv7@/$(sha armv7)/" -e "s/@SHA_aarch64@/$(sha aarch64)/" packaging/latest.json.in > docs/latest.json
 ls -la "$OUT"

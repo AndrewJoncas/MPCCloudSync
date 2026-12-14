@@ -974,9 +974,9 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	yy += 38
 	if upd.Newer != "" {
 		c.Text(r.Min.X+28, yy, "Update available: "+upd.Newer, 22, true, cAccent)
-		yy += 30
-		yy = c.Paragraph(r.Min.X+28, yy, r.Dx()-56, "Run the install command again over SSH (mpccloudsync.joncas.me/setup.html).", 20, false, cDim, 28)
-		yy += 8
+		yy += 22
+		u.button(c, image.Rect(r.Min.X+28, yy, r.Min.X+28+240, yy+64), "Update now", true, func() { u.Push(&updateScreen{}) })
+		yy += 64 + 40
 	}
 	c.Text(r.Min.X+28, yy, "This MPC: "+s.DeviceName, 22, false, cDim)
 	yy += 34

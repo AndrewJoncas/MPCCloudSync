@@ -47,6 +47,8 @@ func topName(u *UI) string {
 		return "drive"
 	case *settingsScreen:
 		return "settings"
+	case *updateScreen:
+		return "update"
 	case *activityScreen:
 		return "activity"
 	case *folderScreen:
