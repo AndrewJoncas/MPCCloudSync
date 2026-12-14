@@ -57,6 +57,7 @@
 
 // page.png, icon.png and an app's start script sit next to this library (/data/mpc-addins/<id>/).
 #define APP_START "pm-app-start.sh"
+#define OWN_TILE "tile.slot"
 #define SLOTS_DIR "/data/mpc-addins/modeslot.d"
 #define PM_APP_DIR "/data/mpc-addins/pm-app"
 
@@ -524,18 +525,20 @@ static int parse_slot(const char *path, struct omm_slot_def *out)
 }
 
 // The Plugin Manager's slot, as before: its files next to this library, or the Plugin Manager app installed.
-// The Plugin Manager's slot: its app is next to this library or in pm_dir. Next to the library only its start script
-// counts: another addin's copy of this library may sit beside a page.png of its own (MPC Cloud Sync 1.0-1.2 did, and
-// got a second tile named "Plugin Manager" that opened its own page).
+// The Plugin Manager's slot: its app (start script) or the Mode Slot addin (page.png) next to this library, or its app
+// in pm_dir. Next to the library a page.png doesn't count where a tile.slot sits too: that folder is another addin's,
+// with its own tile (MPC Cloud Sync 1.0-1.2 shipped its tile picture as page.png, and MENU got a second tile named
+// "Plugin Manager" that opened MPC Cloud Sync's page).
 int omm_plugin_manager_def(const char *so_folder, const char *pm_dir, const char *name, struct omm_slot_def *def)
 {
     const char *dirs[2] = {so_folder, pm_dir};
     for (int i = 0; i < 2; i++) {
         if (!dirs[i] || !dirs[i][0]) continue;
-        char page[256], start[256];
+        char page[256], start[256], own[256];
         snprintf(page, sizeof page, "%.230s/page.png", dirs[i]);
         snprintf(start, sizeof start, "%.230s/" APP_START, dirs[i]);
-        if (access(start, R_OK) != 0 && (i == 0 || access(page, R_OK) != 0)) continue;
+        snprintf(own, sizeof own, "%.230s/" OWN_TILE, dirs[i]);
+        if (access(start, R_OK) != 0 && (access(page, R_OK) != 0 || (i == 0 && access(own, F_OK) == 0))) continue;
         memset(def, 0, sizeof *def);
         snprintf(def->name, sizeof def->name, "%s", name);
         snprintf(def->page_png, sizeof def->page_png, "%s", page);
@@ -617,7 +620,7 @@ __attribute__((constructor)) static void omm_init(void)
     if (dir[0]) {
         char own[600];
         snprintf(own, sizeof own, "%s", dir);
-        m += read_one_slot(own, "tile.slot", more);
+        m += read_one_slot(own, OWN_TILE, more);
     }
     const char *sd = getenv("OMM_SLOTS_DIR");
     m += omm_read_slot_dir(sd && *sd ? sd : SLOTS_DIR, more + m, OMM_MAX_SLOTS * 2 - m);

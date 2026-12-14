@@ -67,8 +67,8 @@ mpccloudsyncd (Go, static)
 | `internal/firmware` | which MPC builds are supported (the shim's profiles, by build-id) |
 | `internal/fakegraph` | an in-memory stand-in for Microsoft sign-in and OneDrive (tests and `--demo`) |
 | `helper/nsmount.c` | the namespace mount helper |
-| `shim/` | the mode slot shim, vendored from open-mpc/plugin-manager with the multi-tile change |
-| `upstream/` | that change as a patch for open-mpc/plugin-manager |
+| `shim/` | the mode slot shim, vendored from open-mpc/plugin-manager with two changes: several tiles from one shim, and another addin's `page.png` no longer taken for the Plugin Manager's |
+| `upstream/` | those two changes as patches for open-mpc/plugin-manager, to apply in order (`git am upstream/*.patch`) |
 | `packaging/` | addin manifest, tile registration, start and uninstall scripts |
 
 ## Build

@@ -339,14 +339,18 @@ int main(void)
               !strcmp(d[1].start, "/x/start.sh") && !strcmp(d[1].icon_png, "/x/icon.png"), "slot files: %d", n);
         CHECK(omm_read_slot_dir(sdir, d, 1) == 1 && !strcmp(d[0].name, "Other"), "slot files: max");
         CHECK(omm_read_slot_dir("/nonexistent", d, 3) == 0, "slot files: no folder");
-        // another addin's folder with a page.png of its own isn't the Plugin Manager's; one with its start script is
+        // beside the library: the Mode Slot addin (page.png) is the Plugin Manager's; another addin's folder (page.png
+        // and its own tile.slot) isn't, unless the Plugin Manager's start script is there too
         char other[] = "/tmp/omm-other-XXXXXX", pm[] = "/tmp/omm-pm-XXXXXX";
         CHECK(mkdtemp(other) && mkdtemp(pm), "temp folders");
         char pf[300];
         snprintf(pf, sizeof pf, "%s/page.png", other);
         fclose(fopen(pf, "w"));
         struct omm_slot_def pd;
-        CHECK(omm_plugin_manager_def(other, "/nonexistent", "Plugin Manager", &pd) == 0, "plugin manager: a page.png alone made a tile");
+        CHECK(omm_plugin_manager_def(other, "/nonexistent", "Plugin Manager", &pd) == 1, "plugin manager: the Mode Slot addin");
+        snprintf(pf, sizeof pf, "%s/tile.slot", other);
+        fclose(fopen(pf, "w"));
+        CHECK(omm_plugin_manager_def(other, "/nonexistent", "Plugin Manager", &pd) == 0, "plugin manager: another addin's page.png made a tile");
         snprintf(pf, sizeof pf, "%s/pm-app-start.sh", other);
         fclose(fopen(pf, "w"));
         CHECK(omm_plugin_manager_def(other, "/nonexistent", "Plugin Manager", &pd) == 1 && !strcmp(pd.name, "Plugin Manager"),
