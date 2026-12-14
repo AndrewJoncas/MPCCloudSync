@@ -1,7 +1,7 @@
 #!/bin/sh
 # MPC Cloud Sync one-line installer, run as root on the MPC. Over SSH, or typed in MENU > Developer:
 #   wget -qO- mpccloudsync.joncas.me/i | sh
-# Over SSH with the website's certificate checked (BusyBox wget doesn't check it), see the setup page.
+# BusyBox wget doesn't check the website's certificate; the zip it then fetches is checked against its SHA-256.
 # Picks the right download for this MPC, checks its SHA-256 and that the MPC runs 3.10.1 (the version with the
 # app tiles in MENU), runs its installer (which restarts MPC), then
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
