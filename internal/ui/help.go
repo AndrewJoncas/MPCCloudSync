@@ -88,7 +88,7 @@ func (h *helpScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 const (
 	helpStatus = "Up to date: nothing waiting. Changes waiting: edits on the MPC or in the cloud that haven't synced yet " +
 		"(it checks about once a minute). Offline: no internet; files already on the MPC still open, and changes sync " +
-		"when it's back. Sign in again: Microsoft ended the sign-in; open the account and sign in. Drive not connected: " +
+		"when it's back. Sign in again: Microsoft or Google ended the sign-in (after a password change, say); tap it and sign in as the same account. Drive not connected: " +
 		"the folder's SD card or drive isn't plugged in; it carries on when you plug it back in."
 	helpConflicts = "If a file changed on the MPC and in the cloud before they synced, both are kept. The cloud's version " +
 		"keeps the name, and the MPC's is saved next to it as \"name (MPC conflict date time)\". Recent activity lists each one."
@@ -140,7 +140,7 @@ func (si *signInScreen) Help() []helpTopic {
 func (a *accountScreen) Help() []helpTopic {
 	return []helpTopic{
 		{"Storage", "How much of this account's storage is used, across everything in it, not only what the MPC syncs."},
-		{"Sign in again", "Shown when Microsoft has ended the sign-in (a password change, say). Syncing for this account's folders waits until you do."},
+		{"Sign in again", "Shown when Microsoft or Google has ended the sign-in (a password change, say). Sign in as the same account: its folders stay as they are and carry on where they stopped. Until then they wait; nothing is lost."},
 		{"Sign out", "This account's folders leave the MPC's browser. Nothing is deleted from the cloud. For cloud-backed folders you choose: leave the files that are only in the cloud there (nothing is downloaded), or bring everything back first (offered only when it fits)."},
 	}
 }
