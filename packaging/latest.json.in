@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "",
+  "message": "Fixes a cloud-backed folder that could disappear after a restart, and adds Update now (in Settings) for the next update.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
