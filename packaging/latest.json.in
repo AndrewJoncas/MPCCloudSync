@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Fixes lag while a folder is checked against the cloud, keeps a newly cloud-backed folder's files on the MPC for the full Free up time, makes Pause stop uploads right away, and shows full paths on the folder screen.",
+  "message": "Stopping a cloud-backed folder or signing out now asks whether to download everything or leave cloud-only files in the cloud. Free up after defaults to 365 days and can be typed in. New OneDrive folders go in Documents.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

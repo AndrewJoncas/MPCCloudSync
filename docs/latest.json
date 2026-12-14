@@ -1,9 +1,9 @@
 {
-  "version": "1.2.5",
-  "message": "Fixes lag while a folder is checked against the cloud, keeps a newly cloud-backed folder's files on the MPC for the full Free up time, makes Pause stop uploads right away, and shows full paths on the folder screen.",
+  "version": "1.2.6",
+  "message": "Stopping a cloud-backed folder or signing out now asks whether to download everything or leave cloud-only files in the cloud. Free up after defaults to 365 days and can be typed in. New OneDrive folders go in Documents.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-armv7.zip", "sha256": "5cc5bc0cb728c6695413e1b10e00f359421a4a5faa36d10de750849dc823a3cc"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-aarch64.zip", "sha256": "803917c93070262124a4b2c88540af7d7cd2577ff61b6ad664b4e5f42ae1ffed"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.6/MPCCloudSync-1.2.6-mpc-armv7.zip", "sha256": "68f31264ecae9a2d73a0463558fd75180307d6712fc9f4782777598ed9108514"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.6/MPCCloudSync-1.2.6-mpc-aarch64.zip", "sha256": "3d4772c2065c9eecc8bb34ac54ca7545b5e0c3cf625afebee1159e03bd3a83e2"}
   }
 }
