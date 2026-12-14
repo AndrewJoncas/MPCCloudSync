@@ -377,6 +377,8 @@ func overallStatus(s *app.Snapshot) (string, color.Color) {
 		return "Sign in again", cBad
 	case offline:
 		return "Offline", cWarn
+	case transfers > 0 && pending > transfers:
+		return "Syncing, " + commas(pending) + " left", cAccent
 	case transfers > 0:
 		return plural(transfers, "transfer", "transfers"), cAccent
 	case pending > 0:
@@ -539,7 +541,7 @@ func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}
-	return itoa(n) + " " + many
+	return commas(n) + " " + many
 }
 
 // RenderIcon draws the MENU tile's icon (stock icons are 70 x 70).

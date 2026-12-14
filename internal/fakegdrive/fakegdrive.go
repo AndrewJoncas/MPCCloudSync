@@ -55,13 +55,17 @@ type Server struct {
 
 	PendingPolls int // polls answered "authorization_pending" before a device code is approved (default 0)
 	Declined     bool
+	NoDrive      bool   // the person left the Google Drive box unticked: tokens work, Drive calls get 403
+	LastScope    string // the scope the last device code asked for
+	NoScope      bool   // token replies leave "scope" out
+	noDriveTok   map[string]bool
 	Email, Name  string
 	Requests     []string // "METHOD path" of every API call, for assertions
 }
 
 func New() *Server {
 	s := &Server{nodes: map[string]*node{}, changed: map[string]int64{}, tokens: map[string]bool{}, refresh: map[string]bool{},
-		devices: map[string]int{}, sessions: map[string]*session{}, Email: "musician@gmail.com", Name: "Test Musician"}
+		devices: map[string]int{}, sessions: map[string]*session{}, noDriveTok: map[string]bool{}, Email: "musician@gmail.com", Name: "Test Musician"}
 	s.nodes["root-id"] = &node{id: "root-id", name: "My Drive", mime: folderMime, version: 1, modified: time.Now()}
 	return s
 }
@@ -247,11 +251,16 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	ok := s.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	ok, noDrive := s.tokens[tok], s.noDriveTok[tok]
 	s.Requests = append(s.Requests, r.Method+" "+r.URL.Path)
 	s.mu.Unlock()
 	if !ok {
 		apiErr(w, 401, "authError", "Invalid Credentials")
+		return
+	}
+	if noDrive {
+		apiErr(w, 403, "insufficientPermissions", "Request had insufficient authentication scopes.")
 		return
 	}
 	p := r.URL.Path
@@ -294,11 +303,12 @@ func (s *Server) deviceCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	s.LastScope = r.Form.Get("scope")
 	s.gen++
 	dc := fmt.Sprintf("dev-%d", s.gen)
 	s.devices[dc] = s.PendingPolls
 	s.mu.Unlock()
-	writeJSON(w, 200, map[string]any{"device_code": dc, "user_code": "ABC-DEF-GHI", "verification_url": "https://www.google.com/device",
+	writeJSON(w, 200, map[string]any{"device_code": dc, "user_code": "KNM-CYD-MQW", "verification_url": "https://www.google.com/device",
 		"expires_in": 1800, "interval": 1})
 }
 
@@ -329,7 +339,16 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		s.gen++
 		at, rt := fmt.Sprintf("gtok-%d", s.gen), fmt.Sprintf("grt-%d", s.gen)
 		s.tokens[at], s.refresh[rt] = true, true
-		writeJSON(w, 200, map[string]any{"access_token": at, "refresh_token": rt, "expires_in": 3599, "token_type": "Bearer"})
+		granted := s.LastScope
+		if s.NoDrive {
+			s.noDriveTok[at], s.noDriveTok[rt] = true, true
+			granted = strings.TrimSpace(strings.ReplaceAll(granted, "https://www.googleapis.com/auth/drive.file", ""))
+		}
+		reply := map[string]any{"access_token": at, "refresh_token": rt, "expires_in": 3599, "token_type": "Bearer", "scope": granted}
+		if s.NoScope {
+			delete(reply, "scope")
+		}
+		writeJSON(w, 200, reply)
 	case "refresh_token":
 		if !s.refresh[r.Form.Get("refresh_token")] {
 			oauthErr(w, 400, "invalid_grant")
@@ -338,6 +357,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		s.gen++
 		at := fmt.Sprintf("gtok-%d", s.gen)
 		s.tokens[at] = true
+		s.noDriveTok[at] = s.noDriveTok[r.Form.Get("refresh_token")]
 		// Google keeps the refresh token: no new one in the reply
 		writeJSON(w, 200, map[string]any{"access_token": at, "expires_in": 3599, "token_type": "Bearer"})
 	default:

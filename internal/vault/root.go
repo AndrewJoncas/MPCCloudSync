@@ -110,6 +110,7 @@ type Root struct {
 	lastWrite map[*Entry]time.Time
 	fetching  map[*Entry]*fetchOp
 	transfers map[string]*Progress
+	claimed   map[string]bool // jobs running now (Push)
 	state     string
 	detail    string
 	lastSync  time.Time
@@ -848,26 +849,59 @@ func (r *Root) Push(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Up to PushWorkers uploads and new folders at once (thousands of small files are mostly waiting on the cloud);
+	// deletes and moves change the tree, so they run alone. A failure that stops pushing (sign-in, network, ctx)
+	// lets the jobs already running finish, then returns.
+	type done struct {
+		j   job
+		err error
+	}
+	results := make(chan done)
+	running, alone := 0, false
+	var stop error
 	for {
-		j, ok := r.nextJob()
-		if !ok {
+		for stop == nil && !alone && running < PushWorkers {
+			j, ok := r.nextJob(running > 0)
+			if !ok {
+				break
+			}
+			running++
+			alone = j.kind == "delete" || j.kind == "move"
+			go func(j job) { results <- done{j, r.runJob(ctx, p, j)} }(j)
+		}
+		if running == 0 {
 			break
 		}
-		if err := r.runJob(ctx, p, j); err != nil {
-			if errors.Is(err, cloud.ErrAuth) || cloud.Temporary(err) || ctx.Err() != nil {
-				return err
-			}
-			r.emit("error", j.path, err.Error(), 0)
-			r.mu.Lock()
-			if j.e != nil && r.ix.get(j.path) == j.e {
-				j.e.Err = shortErr(err)
-			}
-			if j.kind == "delete" {
-				r.dropTombLocked(j.tomb.RID)
-			}
-			r.markDirty()
-			r.mu.Unlock()
+		d := <-results
+		running--
+		if d.j.kind == "delete" || d.j.kind == "move" {
+			alone = false
 		}
+		r.mu.Lock()
+		delete(r.claimed, d.j.key())
+		r.mu.Unlock()
+		if d.err == nil {
+			continue
+		}
+		if errors.Is(d.err, cloud.ErrAuth) || cloud.Temporary(d.err) || ctx.Err() != nil {
+			if stop == nil {
+				stop = d.err
+			}
+			continue
+		}
+		r.emit("error", d.j.path, d.err.Error(), 0)
+		r.mu.Lock()
+		if d.j.e != nil && r.ix.get(d.j.path) == d.j.e {
+			d.j.e.Err = shortErr(d.err)
+		}
+		if d.j.kind == "delete" {
+			r.dropTombLocked(d.j.tomb.RID)
+		}
+		r.markDirty()
+		r.mu.Unlock()
+	}
+	if stop != nil {
+		return stop
 	}
 	r.mu.Lock()
 	if r.state != "listing" {
@@ -898,24 +932,49 @@ func depth(p string) int {
 }
 
 // nextJob picks the next piece of work, in a safe order.
-func (r *Root) nextJob() (job, bool) {
+// PushWorkers is how many uploads (and new folders) run at once.
+var PushWorkers = 4
+
+// key identifies a job while it runs, so no other worker takes the same one.
+func (j job) key() string {
+	if j.kind == "delete" {
+		return "\x00" + j.tomb.RID
+	}
+	return j.path
+}
+
+// nextJob picks the next job and claims it: deletes first, then new folders, moves and uploads, shallowest first.
+// With others running (parallel), it only gives uploads and new folders.
+func (r *Root) nextJob(parallel bool) (job, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.claimed == nil {
+		r.claimed = map[string]bool{}
+	}
 	if len(r.ix.Tomb) > 0 {
+		if parallel {
+			return job{}, false // a delete waits for the running jobs, then runs alone
+		}
 		t := r.ix.Tomb[0]
-		return job{kind: "delete", path: t.Path, tomb: t}, true
+		j := job{kind: "delete", path: t.Path, tomb: t}
+		r.claimed[j.key()] = true
+		return j, true
 	}
 	var best job
-	bestKey := ""
+	found := false
+	var bp, bd int
 	consider := func(kind, p string, e *Entry, prio int) {
-		key := fmt.Sprintf("%d %04d %s", prio, depth(p), p)
-		if bestKey == "" || key < bestKey {
-			bestKey, best = key, job{kind: kind, path: p, e: e}
+		if parallel && kind == "move" {
+			return
+		}
+		d := depth(p)
+		if !found || prio < bp || prio == bp && (d < bd || d == bd && p < best.path) {
+			found, bp, bd, best = true, prio, d, job{kind: kind, path: p, e: e}
 		}
 	}
 	now := r.now()
 	for p, e := range r.ix.Entries {
-		if p == "" || e.Err != "" {
+		if p == "" || e.Err != "" || r.claimed[p] {
 			continue
 		}
 		parent := r.ix.get(parentOf(p))
@@ -937,7 +996,10 @@ func (r *Root) nextJob() (job, bool) {
 			consider("upload", p, e, 3)
 		}
 	}
-	return best, bestKey != ""
+	if found {
+		r.claimed[best.key()] = true
+	}
+	return best, found
 }
 
 func (r *Root) dropTombLocked(rid string) {

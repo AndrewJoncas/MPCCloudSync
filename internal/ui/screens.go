@@ -176,6 +176,16 @@ func rootState(rv app.RootView) (string, color.Color) {
 	if rv.Problem != "" {
 		return "Not in the browser", cBad
 	}
+	// Many files waiting: say how many are left, not one small file's percentage (which flickers at 0%).
+	ups := 0
+	for _, t := range st.Transfers {
+		if t.Up {
+			ups++
+		}
+	}
+	if ups > 0 && st.Pending > ups {
+		return "Uploading, " + commas(st.Pending) + " left", cAccent
+	}
 	for _, t := range st.Transfers {
 		if t.Total > 0 {
 			dir := "Downloading"
@@ -349,9 +359,10 @@ func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	c.Text(x, y, "2", 30, true, cAccent)
 	c.Text(x+40, y, "Enter this code:", 26, false, cText)
 	y += 24
-	code := image.Rect(x+40, y, x+40+min(w-40, 520), y+110)
+	code := image.Rect(x+40, y, x+w, y+110)
 	c.RoundRect(code, 18, cPanel2)
-	c.TextCenter(code, spaced(v.Code), 62, true, cWhite)
+	txt, size := codeFit(v.Code, code.Dx()-40)
+	c.TextCenter(code, txt, size, true, cWhite)
 	y = code.Max.Y + 58
 	c.Text(x, y, "3", 30, true, cAccent)
 	step3 := "Sign in with your Microsoft account (personal, work or school) and allow access to your files."
@@ -361,6 +372,24 @@ func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	y = c.Paragraph(x+40, y, w-40, step3, 26, false, cText, 36)
 	left := v.ExpiresIn.Round(time.Second)
 	c.Paragraph(x+40, y+30, w-40, fmt.Sprintf("This code works for %d:%02d more. This page updates by itself when you're done.", int(left.Minutes()), int(left.Seconds())%60), 20, false, cFaint, 28)
+}
+
+// codeFit: the sign-in code as large as fits in w (Google's are 11 characters, Microsoft's 9), spaced out when there's
+// room, never cut short.
+func codeFit(code string, w int) (string, float64) {
+	for _, s := range []string{spaced(code), code} {
+		for size := 62.0; size >= 30; size -= 2 {
+			if TextWidth(s, size, true) <= w {
+				return s, size
+			}
+		}
+	}
+	for size := 30.0; size > 12; size -= 2 {
+		if TextWidth(code, size, true) <= w {
+			return code, size
+		}
+	}
+	return code, 12
 }
 
 func spaced(code string) string {

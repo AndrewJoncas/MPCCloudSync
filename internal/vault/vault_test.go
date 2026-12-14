@@ -3,10 +3,13 @@ package vault
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -459,5 +462,66 @@ func TestUploadDuringRelistKeepsLocal(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.FilesDir(), "song.xpj")); err != nil {
 		t.Fatal("local file deleted")
+	}
+}
+
+// busyProv counts how many uploads run at once.
+type busyProv struct {
+	cloud.Provider
+	mu        sync.Mutex
+	now, most int
+}
+
+func (b *busyProv) Upload(ctx context.Context, parentID, name string, r io.ReaderAt, size int64, modTime time.Time, existingID, ifMatch string, progress func(done int64)) (cloud.Item, error) {
+	b.mu.Lock()
+	b.now++
+	b.most = max(b.most, b.now)
+	b.mu.Unlock()
+	time.Sleep(20 * time.Millisecond) // the cloud's round trip
+	it, err := b.Provider.Upload(ctx, parentID, name, r, size, modTime, existingID, ifMatch, progress)
+	b.mu.Lock()
+	b.now--
+	b.mu.Unlock()
+	return it, err
+}
+
+// A folder of many small files uploads several at a time, and every file arrives once, in its own folder.
+func TestManySmallFilesUploadTogether(t *testing.T) {
+	g := newRig(t)
+	busy := &busyProv{Provider: g.prov}
+	local := t.TempDir()
+	var want []string
+	for d := 0; d < 3; d++ {
+		dir := fmt.Sprintf("Song %d", d)
+		os.MkdirAll(filepath.Join(local, dir, "Samples"), 0o755)
+		want = append(want, dir+"/", dir+"/Samples/")
+		for i := 0; i < 10; i++ {
+			name := fmt.Sprintf("%s/Samples/hit %02d.wav", dir, i)
+			os.WriteFile(filepath.Join(local, name), []byte(name), 0o644)
+			want = append(want, name)
+		}
+	}
+	r := g.root(KindBackup, "/MPCCloudSync/One/Projects", local)
+	r.env.Provider = func() (cloud.Provider, error) { return busy, nil }
+	if err := r.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	g.sync(r)
+	sort.Strings(want)
+	eq(t, remoteList(g.fg, "/MPCCloudSync/One/Projects"), want)
+	if busy.most < 2 || busy.most > PushWorkers {
+		t.Fatalf("%d uploads at once (want 2..%d)", busy.most, PushWorkers)
+	}
+	puts := 0
+	for _, q := range g.fg.Requests {
+		if strings.HasPrefix(q, "PUT ") && strings.Contains(q, "hit") {
+			puts++
+		}
+	}
+	if puts != 30 {
+		t.Fatalf("%d uploads for 30 files", puts)
+	}
+	if st := r.Status(); st.Pending != 0 || len(st.Transfers) != 0 {
+		t.Fatalf("after: %+v", st)
 	}
 }

@@ -200,3 +200,12 @@ func progressBar(c *Canvas, r image.Rectangle, frac float64, col color.Color) {
 		c.RoundRect(image.Rect(r.Min.X, r.Min.Y, r.Min.X+w, r.Max.Y), float64(r.Dy())/2, col)
 	}
 }
+
+// commas writes 8700 as "8,700".
+func commas(n int) string {
+	s := itoa(n)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}

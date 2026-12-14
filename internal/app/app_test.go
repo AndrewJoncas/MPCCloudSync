@@ -13,6 +13,7 @@ import (
 	"github.com/andrewjoncas/mpccloudsync/internal/device"
 	"github.com/andrewjoncas/mpccloudsync/internal/fakegdrive"
 	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
 	"github.com/andrewjoncas/mpccloudsync/internal/vault"
 )
 
@@ -425,5 +426,36 @@ func TestGoogleDrive(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(proj, "Song.xpj")); err != nil || string(b) != "song, edited elsewhere" {
 		t.Fatalf("brought back: %q %v", b, err)
+	}
+}
+
+// Google asks for Drive only (so its approval page has nothing to untick), and a sign-in without Drive access says
+// what to do instead of failing with an HTTP error, whether Google reports the granted scope or not.
+func TestGoogleWithoutDrive(t *testing.T) {
+	for _, reportScope := range []bool{true, false} {
+		gd := fakegdrive.New()
+		gd.NoDrive, gd.NoScope = true, !reportScope
+		gd.Start()
+		a, err := New(Options{Dir: t.TempDir(), ClientID: "ms", GoogleID: "g", GoogleSecret: "gs", GoogleAuth: gd.URL(),
+			GoogleAPI: gd.URL(), PollEvery: 100 * time.Millisecond, Logf: t.Logf})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		a.Start(ctx)
+		a.StartSignIn("gdrive")
+		waitFor(t, "sign-in result", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "error" })
+		if e := a.Snapshot().SignIn.Err; !strings.Contains(e, "Google didn't give MPC Cloud Sync access to Google Drive") {
+			t.Fatalf("error shown (scope reported %v): %q", reportScope, e)
+		}
+		if gd.LastScope != msauth.GoogleDriveScope {
+			t.Fatalf("asked Google for %q", gd.LastScope)
+		}
+		if n := len(a.Snapshot().Accounts); n != 0 {
+			t.Fatalf("%d accounts added", n)
+		}
+		cancel()
+		a.Stop()
+		gd.Close()
 	}
 }

@@ -38,8 +38,12 @@ func Google(clientID, secret, scopes string) *Config {
 		DeviceURL: "https://oauth2.googleapis.com/device/code", TokenURL: "https://oauth2.googleapis.com/token"}
 }
 
-// GoogleScopes: the files MPC Cloud Sync creates, and who the account is.
-const GoogleScopes = "https://www.googleapis.com/auth/drive.file openid email profile"
+// GoogleScopes: only the files MPC Cloud Sync creates. Who the account is comes from Drive's own account info, so
+// nothing else is asked for: with one permission Google's approval page has no checkbox to leave unticked.
+const GoogleScopes = "https://www.googleapis.com/auth/drive.file"
+
+// GoogleDriveScope is the permission a Google sign-in must grant.
+const GoogleDriveScope = "https://www.googleapis.com/auth/drive.file"
 
 func (c *Config) authority() string {
 	if c.Authority != "" {
@@ -84,6 +88,7 @@ type Token struct {
 	Access  string    `json:"access_token"`
 	Refresh string    `json:"refresh_token"`
 	Expiry  time.Time `json:"expiry"`
+	Scope   string    `json:"scope,omitempty"` // what was granted, when the sign-in said (Google lets people untick)
 }
 
 // Valid reports whether the access token can still be used for a minute or more.
@@ -189,10 +194,11 @@ type tokenReply struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int    `json:"expires_in"`
+	Scope        string `json:"scope"`
 }
 
 func (r tokenReply) token(prevRefresh string) Token {
-	t := Token{Access: r.AccessToken, Refresh: r.RefreshToken, Expiry: time.Now().Add(time.Duration(r.ExpiresIn) * time.Second)}
+	t := Token{Access: r.AccessToken, Refresh: r.RefreshToken, Expiry: time.Now().Add(time.Duration(r.ExpiresIn) * time.Second), Scope: r.Scope}
 	if t.Refresh == "" {
 		t.Refresh = prevRefresh
 	}

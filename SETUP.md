@@ -24,7 +24,7 @@ MPC_VST=/path/to/mpc-vst-plugins \
 MPCCLOUDSYNC_MS_CLIENT_ID=...          # default: the release registration above
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=... \
 MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=... \
-  ./build.sh 1.2.2
+  ./build.sh 1.2.3
 ```
 
 This writes `dist/MPCCloudSync-<version>-mpc-armv7.zip` (first-generation MPCs) and `...-mpc-aarch64.zip`

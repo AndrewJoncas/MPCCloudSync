@@ -93,10 +93,20 @@ func (a *App) CancelSignIn() {
 	a.notify()
 }
 
+// ErrNoDriveAccess: a Google sign-in that didn't grant access to Drive.
+var ErrNoDriveAccess = errors.New("Google didn't give MPC Cloud Sync access to Google Drive. Try again, and on the " +
+	"approval page allow access to the Google Drive files MPC Cloud Sync creates")
+
 func (a *App) finishSignIn(ctx context.Context, provider string, tok msauth.Token) (string, error) {
+	if provider == "gdrive" && tok.Scope != "" && !strings.Contains(" "+tok.Scope+" ", " "+msauth.GoogleDriveScope+" ") {
+		return "", ErrNoDriveAccess
+	}
 	src := msauth.NewSource(a.authFor(provider), tok, nil)
 	info, err := a.newProvider(provider, src).Info(ctx)
 	if err != nil {
+		if provider == "gdrive" && strings.Contains(err.Error(), "insufficientPermissions") {
+			return "", ErrNoDriveAccess
+		}
 		return "", err
 	}
 	tok2 := tok
