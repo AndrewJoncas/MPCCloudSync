@@ -34,3 +34,6 @@ pre code{border:0;padding:0;background:none}
 table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}th{color:var(--dim);font-weight:600}
 footer{border-top:1px solid var(--line);color:var(--dim);font-size:14px}
 footer div{max-width:920px;margin:0 auto;padding:18px 20px}
+details { margin: 1em 0 1.5em; }
+details summary { cursor: pointer; color: var(--muted, #9aa0aa); }
+details[open] summary { margin-bottom: .5em; }

@@ -2,28 +2,31 @@ title: Set up MPCCloudSync
 description: Install MPCCloudSync on your Akai MPC in a few minutes.
 ---
 <h1>Set up MPCCloudSync</h1>
-<p class="lead">About ten minutes, once. You'll copy the add-in to the MPC from your computer, run one install command, then finish on the MPC's screen.</p>
+<p class="lead">About five minutes, once. You'll paste one command into an SSH window on the MPC, then finish on the MPC's screen.</p>
 
-<div class="note"><b>Before you start:</b> you need SSH access to your MPC (set up with the <a href="https://github.com/open-mpc">open-mpc</a> tools), the MPC's IP address, and an SD card or USB drive in the MPC. Save any open project: the MPC restarts during the install.</div>
+<div class="note"><b>Before you start:</b> you need SSH access to your MPC (set up with the <a href="https://github.com/open-mpc">open-mpc</a> tools), the MPC connected to the internet, and an SD card or USB drive in the MPC. Save any open project: the MPC restarts during the install.</div>
 
 <h2>1. Install it</h2>
 <ol class="steps">
-  <li><b>Find out which kind of MPC you have.</b> Connect to it with SSH (PuTTY on Windows, Terminal on a Mac) and run:
-<pre><code>uname -m</code></pre>
-  <code>armv7l</code> means a first-generation MPC: use the <b>armv7</b> download. <code>aarch64</code> means a second-generation MPC: use the <b>aarch64</b> download.</li>
+  <li><b>Connect to the MPC with SSH</b> (PuTTY on Windows, Terminal on a Mac).</li>
 
-  <li><b>Download it.</b> Get <code>MPCCloudSync-1.0.0-mpc-armv7.zip</code> or <code>MPCCloudSync-1.0.0-mpc-aarch64.zip</code> from the <a href="{REPO}/releases/latest">latest release</a>, and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
-
-  <li><b>Copy it to the MPC.</b> On your computer, open PowerShell (Windows) or Terminal (Mac) in the folder you unzipped into, and run this with your MPC's IP address:
-<pre><code>scp -O -r MPCCloudSync-1.0.0 root@YOUR-MPC-IP:/tmp/</code></pre>
-  If it asks for a password, it's the one you set up for SSH.</li>
-
-  <li><b>Install it.</b> In your SSH window on the MPC, run:
-<pre><code>sh /tmp/MPCCloudSync-1.0.0/install.sh</code></pre>
-  The MPC restarts by itself.</li>
+  <li><b>Paste this and press Enter:</b>
+<pre><code>wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh &amp;&amp; sh /tmp/get.sh</code></pre>
+  It picks the right download for your MPC, checks it, and installs it. Answer <b>y</b> when it asks, and the MPC restarts by itself.</li>
 
   <li><b>Second-generation MPCs only:</b> turn on <b>Addin Restore</b> in the open-mpc Plugin Manager (under PATCHES), so the add-in comes back after the MPC reboots.</li>
 </ol>
+
+<details>
+<summary>MPC not on the internet? Install from your computer instead.</summary>
+<ol class="steps">
+  <li>On the MPC, run <code>uname -m</code>. <code>armv7l</code> means a first-generation MPC: use the <b>armv7</b> download. <code>aarch64</code> means a second-generation MPC: use the <b>aarch64</b> download.</li>
+  <li>Get <code>MPCCloudSync-1.0.0-mpc-armv7.zip</code> or <code>MPCCloudSync-1.0.0-mpc-aarch64.zip</code> from the <a href="{REPO}/releases/latest">latest release</a> and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
+  <li>In PowerShell (Windows) or Terminal (Mac), in the folder you unzipped into, run this with your MPC's IP address:
+<pre><code>scp -O -r MPCCloudSync-1.0.0 root@YOUR-MPC-IP:/tmp/</code></pre></li>
+  <li>In your SSH window on the MPC, run <code>sh /tmp/MPCCloudSync-1.0.0/install.sh</code>.</li>
+</ol>
+</details>
 
 <h2>2. Connect your cloud</h2>
 <ol class="steps">
@@ -42,13 +45,9 @@ description: Install MPCCloudSync on your Akai MPC in a few minutes.
 <h2>No Cloud Sync tile in MENU?</h2>
 <p>The tile needs MPC OS 3.10.1. On other versions MPCCloudSync still runs, and its screen is a web page instead: on a phone or computer on the same network, open <code>http://YOUR-MPC-IP:8791</code>. It can take about a minute and a half after the MPC starts to come up.</p>
 
-<h2>Updating from an earlier test build</h2>
-<p>If you installed the "MPC Cloud" test build, remove it first, then install as above. Your sign-ins and folders carry over.</p>
-<pre><code>systemctl stop mpc-cloud
-sh /data/mpc-addins/mpc-cloud/uninstall.sh -y</code></pre>
-
-<h2>Updating to a newer version</h2>
-<p>Do the same three steps with the new download: copy it, then run its <code>install.sh</code>. Your settings and sign-ins are kept.</p>
+<h2>Updating</h2>
+<p>Run the same one-line command again. Your settings and sign-ins are kept.</p>
+<p>If you had the "MPC Cloud" test build, the command also moves your sign-ins and folders over and then removes the test build (the MPC restarts once more). Installing from your computer instead? Install 1.0 first, open Cloud Sync once, then run <code>sh /data/mpc-addins/mpc-cloud/uninstall.sh -y</code>.</p>
 
 <h2>Removing it</h2>
 <p>Run this on the MPC. It first downloads anything in cloud-backed folders that's only in the cloud and puts those folders back as plain folders, so it needs the internet. Nothing is deleted from OneDrive or Google Drive.</p>

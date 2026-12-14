@@ -4,6 +4,12 @@ OneDrive and Google Drive on a standalone Akai MPC, as a startup add-in with its
 
 **Website, setup and user manual: https://mpccloudsync.joncas.me** · [Download](https://github.com/AndrewJoncas/MPCCloudSync/releases/latest) · [Privacy policy](https://mpccloudsync.joncas.me/privacy.html)
 
+**Install:** on the MPC, over SSH as root:
+
+```
+wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
+```
+
 - **Cloud folders in the browser (OneDrive).** Pick OneDrive folders. They show up in the MPC's normal browser
   (*SD card or USB drive → Cloud → OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it.
 - **MPC folders kept in the cloud (OneDrive or Google Drive),** chosen per folder:
@@ -61,10 +67,12 @@ mpccloudsyncd (Go, static)
 ## Build
 
 ```
-MPC_CLOUD_CLIENT_ID=<your app id> MPC_VST=../mpc-vst-plugins ./build.sh 0.1.0
+MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
+MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
+MPC_VST=../mpc-vst-plugins ./build.sh 1.0.0
 ```
 
-This makes `dist/MPCCloudSync-0.1.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). Both are packaged and
+This makes `dist/MPCCloudSync-1.0.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 

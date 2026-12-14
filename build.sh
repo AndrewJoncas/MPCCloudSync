@@ -54,4 +54,7 @@ pkg aarch64 arm64 "" aarch64-linux-gnu-gcc
 for z in "$OUT"/MPCCloudSync-"$VERSION"-mpc-*.zip; do
     python3 "$MPC_VST/tools/catalog_check.py" "$z" --catalog --expect-id mpccloudsync --expect-repo AndrewJoncas/MPCCloudSync
 done
+# docs/get.sh, the one-line installer on the website: this version and these zips' checksums.
+sha() { sha256sum "$OUT/MPCCloudSync-$VERSION-mpc-$1.zip" | cut -d' ' -f1; }
+sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA_armv7@/$(sha armv7)/" -e "s/@SHA_aarch64@/$(sha aarch64)/" packaging/get.sh.in > docs/get.sh
 ls -la "$OUT"
