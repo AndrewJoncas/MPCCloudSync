@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Stopping a cloud-backed folder or signing out now asks whether to download everything or leave cloud-only files in the cloud. Free up after defaults to 365 days and can be typed in. New OneDrive folders go in Documents.",
+  "message": "After Update now, the Cloud Sync screen comes back by itself instead of staying stuck.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
