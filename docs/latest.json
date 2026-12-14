@@ -1,9 +1,9 @@
 {
-  "version": "1.2.15",
-  "message": "The upload progress bar now shows progress for all waiting files, with the amount uploaded so far.",
+  "version": "1.2.16",
+  "message": "OneDrive uploads that stop partway now continue where they stopped, and Sync now just shows Syncing… while it works.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.15/MPCCloudSync-1.2.15-mpc-armv7.zip", "sha256": "de3d1800e4a5b5e79adfc1a2a2dd19b46074e228ebdf36fc6727c9e2a72e1d7a"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.15/MPCCloudSync-1.2.15-mpc-aarch64.zip", "sha256": "9807b0640f7f28dd0710e407359c25c2dd018f989acf157a827245d7b17ef5fa"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-armv7.zip", "sha256": "4b64ed620a33d8ea022d441e39d6b259fb089943c50a3c88636320cb7cb4b367"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-aarch64.zip", "sha256": "58c49c8d91ae18121dae349b7a4e89014c4c902ffe49201104784b557a555a7d"}
   }
 }

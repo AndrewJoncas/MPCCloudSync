@@ -36,6 +36,9 @@ type Client struct {
 	SmallUpload int64
 	// Chunk is the upload session fragment size (a multiple of 320 KiB).
 	Chunk int64
+	// Uploads keeps unfinished upload sessions so they carry on after a restart. Without it, an upload that doesn't
+	// finish is cancelled.
+	Uploads *Uploads
 	// Retries for throttling and server errors.
 	Retries int
 	Sleep   func(ctx context.Context, d time.Duration) error
@@ -615,55 +618,103 @@ func (c *Client) uploadSmall(ctx context.Context, parentID, name string, r io.Re
 }
 
 func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.ReaderAt, size int64, modTime time.Time, existingID, ifMatch string, progress func(int64)) (cloud.Item, error) {
-	behavior := "fail"
-	h := map[string]string{}
-	var u string
-	if existingID != "" {
-		behavior = "replace"
-		u = "/me/drive/items/" + url.PathEscape(existingID) + "/createUploadSession"
-		if ifMatch != "" {
-			h["If-Match"] = ifMatch
-		}
-	} else {
-		u = "/me/drive/items/" + url.PathEscape(parentID) + ":/" + url.PathEscape(name) + ":/createUploadSession"
-	}
-	item := map[string]any{"@microsoft.graph.conflictBehavior": behavior}
+	key := uploadKey(parentID, name, existingID)
+	var mtime int64
 	if !modTime.IsZero() {
-		item["fileSystemInfo"] = fsInfo(modTime)
+		mtime = modTime.UnixNano()
 	}
-	var sess struct {
-		UploadURL string `json:"uploadUrl"`
+	var sessURL string
+	var off int64
+	// Carry on with an upload that was cut off, if it's for the same version of the file. An unfinished upload of
+	// another version is cancelled first, because it holds the name.
+	if c.Uploads != nil {
+		if s, ok := c.Uploads.get(key); ok {
+			if s.Size == size && s.MTime == mtime && s.IfMatch == ifMatch {
+				if o, ok := c.resumeAt(ctx, s.URL, size); ok {
+					sessURL, off = s.URL, o
+				}
+			}
+			if sessURL == "" {
+				c.cancelUpload(s.URL)
+				c.Uploads.del(key)
+			}
+		}
 	}
-	if err := c.sendJSON(ctx, "POST", u, map[string]any{"item": item}, h, &sess); err != nil {
-		return cloud.Item{}, err
-	}
-	if sess.UploadURL == "" {
-		return cloud.Item{}, errors.New("upload session without an address")
+	if sessURL == "" {
+		behavior := "fail"
+		h := map[string]string{}
+		var u string
+		if existingID != "" {
+			behavior = "replace"
+			u = "/me/drive/items/" + url.PathEscape(existingID) + "/createUploadSession"
+			if ifMatch != "" {
+				h["If-Match"] = ifMatch
+			}
+		} else {
+			u = "/me/drive/items/" + url.PathEscape(parentID) + ":/" + url.PathEscape(name) + ":/createUploadSession"
+		}
+		item := map[string]any{"@microsoft.graph.conflictBehavior": behavior}
+		if !modTime.IsZero() {
+			item["fileSystemInfo"] = fsInfo(modTime)
+		}
+		var sess struct {
+			UploadURL string    `json:"uploadUrl"`
+			Expires   time.Time `json:"expirationDateTime"`
+		}
+		if err := c.sendJSON(ctx, "POST", u, map[string]any{"item": item}, h, &sess); err != nil {
+			return cloud.Item{}, err
+		}
+		if sess.UploadURL == "" {
+			return cloud.Item{}, errors.New("upload session without an address")
+		}
+		sessURL = sess.UploadURL
+		if c.Uploads != nil {
+			c.Uploads.put(key, savedUpload{URL: sessURL, Size: size, MTime: mtime, IfMatch: ifMatch, Expires: sess.Expires})
+		}
+	} else if progress != nil {
+		progress(off)
 	}
 	chunk := c.Chunk
 	if chunk == 0 {
 		chunk = 32 * 320 << 10 // 10 MiB
 	}
-	var off int64
-	// An upload that doesn't finish is cancelled, even when Cloud Sync is stopping: an unfinished upload session holds
-	// the file's name in OneDrive ("A file with the same name is currently being uploaded") until it expires.
-	cancelSession := func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		req, _ := http.NewRequestWithContext(cctx, "DELETE", sess.UploadURL, nil)
-		if resp, err := c.bulk().Do(req); err == nil {
-			resp.Body.Close()
+	// done ends the session for good. When the upload stops part way (Cloud Sync stopping, the connection dropping,
+	// OneDrive busy), a kept session is left open to carry on next time. Without a place to keep it, or when
+	// OneDrive refused the upload itself, it's cancelled: an unfinished session holds the file's name until it expires.
+	done := func(cancel bool) {
+		if cancel {
+			c.cancelUpload(sessURL)
+		}
+		if c.Uploads != nil {
+			c.Uploads.del(key)
 		}
 	}
+	stopped := func(err error) {
+		var he *cloud.HTTPError
+		resumable := c.Uploads != nil && (ctx.Err() != nil || !errors.As(err, &he) || he.Status >= 500 || he.Status == 408 || he.Status == 429)
+		if !resumable {
+			done(true)
+		}
+	}
+	realign := 0
 	for off < size {
 		n := chunk
 		if size-off < n {
 			n = size - off
 		}
-		resp, err := c.do(ctx, request{method: "PUT", url: sess.UploadURL, raw: io.NewSectionReader(r, off, n), rawLen: n, bulk: true,
+		resp, err := c.do(ctx, request{method: "PUT", url: sessURL, raw: io.NewSectionReader(r, off, n), rawLen: n, bulk: true,
 			headers: map[string]string{"Content-Range": fmt.Sprintf("bytes %d-%d/%d", off, off+n-1, size)}})
 		if err != nil {
-			cancelSession()
+			// OneDrive can keep a fragment it got in full just as the connection dropped; ask where to carry on.
+			var he *cloud.HTTPError
+			if errors.As(err, &he) && he.Status == http.StatusRequestedRangeNotSatisfiable && realign < 3 && ctx.Err() == nil {
+				if o, ok := c.resumeAt(ctx, sessURL, size); ok {
+					realign++
+					off = o
+					continue
+				}
+			}
+			stopped(err)
 			return cloud.Item{}, err
 		}
 		if resp.StatusCode == http.StatusAccepted {
@@ -686,6 +737,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 		var d driveItem
 		err = json.NewDecoder(resp.Body).Decode(&d)
 		resp.Body.Close()
+		done(false)
 		if err != nil {
 			return cloud.Item{}, err
 		}
@@ -698,6 +750,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 		}
 		return it, nil
 	}
+	done(true)
 	return cloud.Item{}, errors.New("upload session ended without the file")
 }
 

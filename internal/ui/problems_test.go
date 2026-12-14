@@ -121,8 +121,8 @@ func TestProblemsScreen(t *testing.T) {
 	waitUntil(t, "synced again", func() bool { st := a.Snapshot().Roots[0].Status; return st.Left == 1 && st.Problems == 1 })
 }
 
-// Sync now says Syncing... on the button while it works, then what came of it, in words a person uses.
-func TestSyncNowSaysWhatHappened(t *testing.T) {
+// Sync now says Syncing… on the button while it works, and nothing pops up after.
+func TestSyncNowJustSyncs(t *testing.T) {
 	fg := fakegraph.New()
 	fg.Start()
 	defer fg.Close()
@@ -158,6 +158,9 @@ func TestSyncNowSaysWhatHappened(t *testing.T) {
 	u.Push(&folderScreen{id: a.Snapshot().Roots[0].ID})
 	u.mu.Unlock()
 	time.Sleep(10 * time.Millisecond)
+	u.mu.Lock()
+	screens := len(u.stack)
+	u.mu.Unlock()
 	tap(u, 668+150, 80+24+36) // Sync now
 	u.mu.Lock()
 	syncing := !u.top().(*folderScreen).syncAt.IsZero()
@@ -165,10 +168,15 @@ func TestSyncNowSaysWhatHappened(t *testing.T) {
 	if !syncing {
 		t.Fatal("Sync now didn't start")
 	}
-	waitUntil(t, "the result", func() bool {
+	waitUntil(t, "the pass to finish", func() bool {
 		u.Render()
 		u.mu.Lock()
 		defer u.mu.Unlock()
-		return u.toast == "Everything is up to date."
+		return u.top().(*folderScreen).syncAt.IsZero()
 	})
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.toast != "" || len(u.stack) != screens {
+		t.Fatalf("something popped up after Sync now: toast %q, %d screens", u.toast, len(u.stack))
+	}
 }

@@ -228,6 +228,7 @@ func (a *App) RemoveAccount(id string, bringBack bool) error {
 		ac.cancel()
 	}
 	os.Remove(a.accountFile(id))
+	os.Remove(a.uploadsFile(id))
 	a.notify()
 	return nil
 }

@@ -845,7 +845,7 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 
 type folderScreen struct {
 	id     string
-	syncAt time.Time // Sync now was tapped: the button says Syncing... until that pass is done, then the result shows
+	syncAt time.Time // Sync now was tapped: the button says Syncing… until that pass is done
 }
 
 func (f *folderScreen) Title() string { return "Folder" }
@@ -986,23 +986,13 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	ay := body.Min.Y + 24
 	id := rv.ID
 	syncLabel := "Sync now"
+	// Sync now shows Syncing… until that pass is done (or the folder can't sync, which its status says). Nothing pops
+	// up after: the status and Sync history say what happened.
 	if !f.syncAt.IsZero() {
-		switch done := !st.LastSync.Before(f.syncAt) && len(st.Transfers) == 0; {
-		case done || st.State == "error" || st.State == "offline" || st.State == "signin":
+		done := !st.LastSync.Before(f.syncAt) && len(st.Transfers) == 0
+		if done || st.State == "error" || st.State == "offline" || st.State == "signin" || time.Since(f.syncAt) > 2*time.Minute {
 			f.syncAt = time.Time{}
-			switch {
-			case st.State == "error" || st.State == "offline" || st.State == "signin":
-				// the status says what's wrong
-			case st.Pending > 0:
-				u.Toast(plural(st.Pending, "change is", "changes are") + " still waiting. Tap the status to see why.")
-			case st.Problems > 0:
-				u.Toast(plural(st.Problems, "file", "files") + " can't sync. Tap the status to see why.")
-			default:
-				u.Toast("Everything is up to date.")
-			}
-		case time.Since(f.syncAt) > 2*time.Minute:
-			f.syncAt = time.Time{}
-		default:
+		} else {
 			syncLabel = "Syncing…"
 		}
 	}

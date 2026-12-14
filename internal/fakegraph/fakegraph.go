@@ -51,6 +51,7 @@ type Server struct {
 	rootID   string
 	seq      int64
 	sessions map[string]*session
+	received int64 // upload session bytes received
 	srv      *httptest.Server
 
 	// Auth: device codes are approved after PendingPolls token polls (0 = at the first).
@@ -370,6 +371,26 @@ func (s *Server) Sessions() int {
 	return len(s.sessions)
 }
 
+// SetThrottle changes Throttle while requests may be running.
+func (s *Server) SetThrottle(d time.Duration) {
+	s.mu.Lock()
+	s.Throttle = d
+	s.mu.Unlock()
+}
+
+func (s *Server) throttle() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Throttle
+}
+
+// Received is the number of bytes sent to upload sessions so far.
+func (s *Server) Received() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.received
+}
+
 // ExpireUploads ends every unfinished upload session, as OneDrive does when they time out.
 func (s *Server) ExpireUploads() {
 	s.mu.Lock()
@@ -635,7 +656,7 @@ func (s *Server) items(w http.ResponseWriter, r *http.Request, rest string) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.WriteHeader(status)
-		if t := s.Throttle; t > 0 {
+		if t := s.Throttle; t > 0 { // s.mu is held here
 			s.mu.Unlock()
 			for len(data) > 0 {
 				n := min(16<<10, len(data))
@@ -726,12 +747,13 @@ func (s *Server) newSession(w http.ResponseWriter, r *http.Request, parent, name
 		ss.mtime = body.Item.FS.LastModifiedDateTime
 	}
 	s.sessions[sid] = ss
-	writeJSON(w, 200, map[string]any{"uploadUrl": "http://" + r.Host + "/upload/" + sid})
+	writeJSON(w, 200, map[string]any{"uploadUrl": "http://" + r.Host + "/upload/" + sid,
+		"expirationDateTime": time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)})
 }
 
 func (s *Server) uploadFragment(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	if t := s.Throttle; t > 0 {
+	if t := s.throttle(); t > 0 {
 		time.Sleep(t * time.Duration(len(body)/(16<<10)+1))
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -746,6 +768,11 @@ func (s *Server) uploadFragment(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "DELETE" {
 		delete(s.sessions, sid)
 		w.WriteHeader(204)
+		return
+	}
+	if r.Method == "GET" { // where an unfinished upload carries on
+		writeJSON(w, 200, map[string]any{"nextExpectedRanges": []string{fmt.Sprintf("%d-", ss.got)},
+			"expirationDateTime": time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)})
 		return
 	}
 	if r.Header.Get("Authorization") != "" {
@@ -766,6 +793,7 @@ func (s *Server) uploadFragment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalidRange", "length")
 		return
 	}
+	s.received += int64(len(data))
 	ss.buf = append(ss.buf, data...)
 	ss.got += int64(len(data))
 	ss.size = total

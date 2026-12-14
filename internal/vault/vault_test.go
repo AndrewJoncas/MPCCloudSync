@@ -1010,12 +1010,12 @@ func TestUnfinishedUploadsDontHoldNames(t *testing.T) {
 	r.Push(context.Background())
 
 	// stopping part way
-	g.fg.Throttle = 2 * time.Millisecond
+	g.fg.SetThrottle(2 * time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(30*time.Millisecond, cancel)
 	data := bytes.Repeat([]byte("x"), 4000)
 	g.prov.Upload(ctx, r.ix.RootRID, "cut.wav", bytes.NewReader(data), int64(len(data)), time.Now(), "", "", nil)
-	g.fg.Throttle = 0
+	g.fg.SetThrottle(0)
 	if n := g.fg.Sessions(); n != 0 {
 		t.Fatalf("%d upload sessions left open after stopping", n)
 	}
@@ -1083,5 +1083,68 @@ func TestUploadBatchProgress(t *testing.T) {
 	g.sync(r)
 	if st := r.Status(); st.BatchTotal != 0 || st.BatchDone != 0 || st.Pending != 0 {
 		t.Fatalf("when done: %+v", st)
+	}
+}
+
+// An upload cut off part way (Cloud Sync restarting, the connection dropping) carries on where it stopped, even
+// after a restart, instead of starting over under a name the unfinished upload still holds. A cut-off upload of an
+// older version of the file is cancelled, so it doesn't hold the name.
+func TestCutOffUploadsCarryOn(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	r.Push(context.Background())
+	file := filepath.Join(t.TempDir(), "uploads.json")
+	g.prov.Uploads = &onedrive.Uploads{File: file}
+
+	cut := func(name string, data []byte, mt time.Time) {
+		t.Helper()
+		g.fg.SetThrottle(2 * time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(60*time.Millisecond, cancel)
+		if _, err := g.prov.Upload(ctx, r.ix.RootRID, name, bytes.NewReader(data), int64(len(data)), mt, "", "", nil); err == nil {
+			t.Fatal("the upload wasn't cut off")
+		}
+		time.Sleep(30 * time.Millisecond) // the fragment in flight lands or is dropped
+		g.fg.SetThrottle(0)
+	}
+	data := bytes.Repeat([]byte("x"), 4000)
+	mt := time.Now().Add(-time.Hour).Truncate(time.Second)
+	cut("cut.wav", data, mt)
+	sent := g.fg.Received()
+	if g.fg.Sessions() != 1 || g.prov.Uploads.Len() != 1 || sent == 0 || sent >= 4000 {
+		t.Fatalf("after the cut: %d sessions, %d kept, %d bytes sent", g.fg.Sessions(), g.prov.Uploads.Len(), sent)
+	}
+
+	// a restart: the kept uploads are read back from the file
+	g.prov.Uploads = &onedrive.Uploads{File: file}
+	var first int64 = -1
+	if _, err := g.prov.Upload(context.Background(), r.ix.RootRID, "cut.wav", bytes.NewReader(data), 4000, mt, "", "", func(n int64) {
+		if first < 0 {
+			first = n
+		}
+	}); err != nil {
+		t.Fatalf("carrying on: %v", err)
+	}
+	if b, ok := g.fg.Get("/P/cut.wav"); !ok || !bytes.Equal(b, data) {
+		t.Fatal("the file in the cloud isn't complete")
+	}
+	if got := g.fg.Received(); got != 4000 {
+		t.Fatalf("%d bytes sent in all; part of the file was sent again", got)
+	}
+	if first != sent {
+		t.Fatalf("progress started at %d, not where the upload stopped (%d)", first, sent)
+	}
+	if _, err := os.Stat(file); g.fg.Sessions() != 0 || g.prov.Uploads.Len() != 0 || !os.IsNotExist(err) {
+		t.Fatal("the finished upload is still kept")
+	}
+
+	// the file changed while its upload was cut off
+	cut("two.wav", data, mt)
+	newer := bytes.Repeat([]byte("y"), 3000)
+	if _, err := g.prov.Upload(context.Background(), r.ix.RootRID, "two.wav", bytes.NewReader(newer), 3000, mt.Add(time.Minute), "", "", nil); err != nil {
+		t.Fatalf("uploading the newer version: %v", err)
+	}
+	if b, _ := g.fg.Get("/P/two.wav"); !bytes.Equal(b, newer) || g.fg.Sessions() != 0 {
+		t.Fatalf("newer version not uploaded cleanly (%d sessions left)", g.fg.Sessions())
 	}
 }

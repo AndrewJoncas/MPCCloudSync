@@ -285,6 +285,11 @@ func (a *App) accountFile(id string) string {
 	return filepath.Join(a.opt.Dir, "accounts", id+".json")
 }
 
+// uploadsFile keeps an account's unfinished uploads, so they carry on after a restart.
+func (a *App) uploadsFile(id string) string {
+	return filepath.Join(a.opt.Dir, "uploads", id+".json")
+}
+
 func (a *App) addAccount(af AccountFile) *account {
 	ac := &account{file: af, state: "starting", wake: make(chan struct{}, 1)}
 	if af.Provider == "" {
@@ -301,6 +306,9 @@ func (a *App) addAccount(af AccountFile) *account {
 		}
 	})
 	ac.prov = a.newProvider(af.Provider, ac.src)
+	if c, ok := ac.prov.(*onedrive.Client); ok {
+		c.Uploads = &onedrive.Uploads{File: a.uploadsFile(af.ID)}
+	}
 	a.mu.Lock()
 	a.accounts[af.ID] = ac
 	a.mu.Unlock()

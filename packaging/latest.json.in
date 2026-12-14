@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "The upload progress bar now shows progress for all waiting files, with the amount uploaded so far.",
+  "message": "OneDrive uploads that stop partway now continue where they stopped, and Sync now just shows Syncing… while it works.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

@@ -94,7 +94,7 @@ func TestStory(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); time.Sleep(300 * time.Millisecond) }()
 	a.Start(ctx)
-	u := New(a, "1.2.15")
+	u := New(a, "1.2.16")
 	shot := func(name string) {
 		u.mu.Lock()
 		u.toast = ""
@@ -147,7 +147,7 @@ func TestStory(t *testing.T) {
 	for _, d := range []string{"Kick Deep.wav", "Snare Crack.wav", "Hat Closed.wav"} {
 		os.ReadFile(filepath.Join(mp, "Drums", d))
 	}
-	fg.Throttle = 25 * time.Millisecond
+	fg.SetThrottle(25 * time.Millisecond)
 	home()
 	transfer := func(up bool) bool {
 		for _, r := range a.Snapshot().Roots {
@@ -180,7 +180,7 @@ func TestStory(t *testing.T) {
 	push(&folderScreen{id: projID})
 	shot("09-project-uploading")
 	home()
-	fg.Throttle = 0
+	fg.SetThrottle(0)
 	for i := 0; i < 1200; i++ { // the fragment in flight was already slowed down
 		busy := false
 		for _, r := range a.Snapshot().Roots {
