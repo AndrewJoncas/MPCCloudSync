@@ -301,7 +301,10 @@ func Ellipsize(s string, width int, size float64, bold bool) string {
 func Wrap(s string, width int, size float64, bold bool) []string {
 	var lines []string
 	for _, para := range strings.Split(s, "\n") {
-		words := strings.Fields(para)
+		var words []string
+		for _, w := range strings.Fields(para) {
+			words = append(words, splitLong(w, width, size, bold)...)
+		}
 		cur := ""
 		for _, w := range words {
 			try := w
@@ -318,6 +321,29 @@ func Wrap(s string, width int, size float64, bold bool) []string {
 		lines = append(lines, cur)
 	}
 	return lines
+}
+
+// splitLong cuts a word wider than width (a long path or file name) into pieces that fit, after a / or - where it
+// can.
+func splitLong(w string, width int, size float64, bold bool) []string {
+	var out []string
+	for TextWidth(w, size, bold) > width {
+		rs := []rune(w)
+		n := len(rs) - 1
+		for n > 1 && TextWidth(string(rs[:n]), size, bold) > width {
+			n--
+		}
+		cut := n
+		for i := n; i > n/2; i-- {
+			if rs[i-1] == '/' || rs[i-1] == '-' || rs[i-1] == '_' || rs[i-1] == '.' {
+				cut = i
+				break
+			}
+		}
+		out = append(out, string(rs[:cut]))
+		w = string(rs[cut:])
+	}
+	return append(out, w)
 }
 
 // Paragraph draws wrapped text from (x, y baseline); returns the y after it.

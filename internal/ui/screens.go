@@ -817,20 +817,20 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	c.RoundRect(r, 18, cPanel)
 	kindIcon(c, r.Min.X+60, r.Min.Y+64, rv.Kind)
 	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+30, r.Max.X-24, r.Min.Y+80), rv.Label, 34, true, cText)
-	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+76, r.Max.X-24, r.Min.Y+106), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim)
+	c.Paragraph(r.Min.X+110, r.Min.Y+98, r.Max.X-24-(r.Min.X+110), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim, 28)
 	state, col := rootState(*rv)
 	c.Circle(r.Min.X+40, r.Min.Y+152, 9, col)
 	c.TextIn(image.Rect(r.Min.X+60, r.Min.Y+132, r.Max.X-24, r.Min.Y+172), state, 28, true, cText)
 	y := r.Min.Y + 210
+	// values wrap instead of being cut off (paths especially)
 	line := func(k, v string) {
 		c.Text(r.Min.X+32, y, k, 20, true, cFaint)
-		c.TextIn(image.Rect(r.Min.X+200, y-24, r.Max.X-24, y+8), v, 22, false, cText)
-		y += 40
+		y = c.Paragraph(r.Min.X+200, y, r.Max.X-24-(r.Min.X+200), v, 22, false, cText, 30) + 10
 	}
 	if rv.Where != "" {
 		line("In the browser", rv.Where)
 	}
-	line("In the cloud", rv.AccountLabel+strings.ReplaceAll(rv.RemotePath, "/", " › "))
+	line("In the cloud", strings.TrimPrefix(strings.ReplaceAll(rv.RemotePath, "/", " › "), " › ")) // the account is in the line above
 	line("Files", fmt.Sprintf("%d in %s", st.Files, formatBytes(st.AllBytes)))
 	if rv.Kind != string(vault.KindBackup) {
 		line("On the MPC", fmt.Sprintf("%d (%s)", st.LocalFiles, formatBytes(st.LocalBytes)))
@@ -847,19 +847,20 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	if st.Problems > 0 {
 		c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, plural(st.Problems, "file has", "files have")+" a name the cloud doesn't allow (\" * : < > ? / \\ |); rename to sync.", 20, false, cWarn, 28)
 	}
+	// the transfers running now: the whole name, with its progress under it
 	for i, t := range st.Transfers {
 		if i >= 2 {
 			break
 		}
-		ty := r.Max.Y - 100 + i*48
+		ty := r.Max.Y - 118 + i*58
 		if t.Up {
 			c.iconArrowUp(r.Min.X+42, ty-5, 20, cGood)
 		} else {
 			c.iconArrowDown(r.Min.X+42, ty-5, 20, cAccent)
 		}
-		c.TextIn(image.Rect(r.Min.X+62, ty-20, r.Min.X+340, ty+10), filepath.Base(t.Path), 20, true, cText)
+		c.TextIn(image.Rect(r.Min.X+62, ty-20, r.Max.X-32, ty+10), filepath.Base(t.Path), 20, true, cText)
 		if t.Total > 0 {
-			progressBar(c, image.Rect(r.Min.X+350, ty-8, r.Max.X-32, ty+4), float64(t.Done)/float64(t.Total), cAccent)
+			progressBar(c, image.Rect(r.Min.X+62, ty+14, r.Max.X-32, ty+22), float64(t.Done)/float64(t.Total), cAccent)
 		}
 	}
 
@@ -892,7 +893,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 				val = "Default (never)"
 			}
 		}
-		u.stepper(c, image.Rect(x0, ay, x1, ay+96), "Free up after", "Unused for this long", val,
+		u.stepper(c, image.Rect(x0, ay, x1, ay+96), "Free up after", "If not opened", val,
 			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, -1, true)) }, "") },
 			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, 1, true)) }, "") })
 		ay += 108

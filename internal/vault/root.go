@@ -1036,8 +1036,9 @@ func depth(p string) int {
 }
 
 // nextJob picks the next piece of work, in a safe order.
-// PushWorkers is how many uploads (and new folders) run at once.
-var PushWorkers = 4
+// PushWorkers is how many uploads (and new folders) run at once: 2 halves the waiting on the cloud for thousands of
+// small files without competing much with MPC for the SD card.
+var PushWorkers = 2
 
 // key identifies a job while it runs, so no other worker takes the same one.
 func (j job) key() string {
