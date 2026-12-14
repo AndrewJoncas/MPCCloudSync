@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Files that can't sync get retried, and have their own screen saying which and why, with Try again.",
+  "message": "Files whose names OneDrive doesn't allow stay on the MPC untouched, with the exact reason shown; nothing is renamed.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
