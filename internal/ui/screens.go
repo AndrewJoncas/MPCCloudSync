@@ -463,7 +463,17 @@ func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 		c.iconCloud(r.Min.X+80, r.Min.Y+80, 90, cAccent)
 	}
 	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+24, r.Max.X-30, r.Min.Y+70), acc.Label, 34, true, cText)
-	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+72, r.Max.X-30, r.Min.Y+106), acc.Name+" · "+acc.Email, 24, false, cDim)
+	who := acc.Email
+	if acc.Name != "" && acc.Email != "" {
+		who = acc.Name + " · " + acc.Email
+	} else if acc.Name != "" {
+		who = acc.Name
+	}
+	whoRight := r.Max.X - 30
+	if acc.Total > 0 {
+		whoRight = r.Max.X - 440 // the storage numbers sit at the right, just below
+	}
+	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+72, whoRight, r.Min.Y+106), who, 24, false, cDim)
 	st, col := accountState(*acc)
 	c.Circle(r.Min.X+170, r.Min.Y+138, 7, col)
 	c.TextIn(image.Rect(r.Min.X+186, r.Min.Y+120, r.Min.X+600, r.Min.Y+156), st, 22, true, cDim)
@@ -798,7 +808,11 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 	}
 	y := body.Min.Y + 410
 	dest := w.label + " › MPCCloudSync › " + s.DeviceName + " › " + filepath.Base(w.local)
-	c.Text(28, y, "In the cloud: "+dest, 24, false, cDim)
+	destW := u.w - 56
+	if len(s.Accounts) > 1 {
+		destW = u.w - 28 - 380 // beside Change account
+	}
+	ny := c.ParagraphMax(28, y, destW, "In the cloud: "+dest, 24, false, cDim, 32, 2)
 	if len(s.Accounts) > 1 {
 		u.button(c, image.Rect(u.w-360, y-40, u.w-28, y+16), "Change account", false, func() {
 			u.Push(&accountPickScreen{title: "Which account?", then: func(id, label string) {
@@ -808,7 +822,7 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		})
 	}
 	if w.mode == vault.KindCloudBacked {
-		c.Paragraph(28, y+44, u.w-56, "Close any project from this folder first. Its files move to Cloud Sync's storage on the same drive, which takes only a moment, and the folder works from there.", 22, false, cWarn, 32)
+		c.Paragraph(28, max(y+44, ny+12), u.w-56, "Close any project from this folder first. Its files move to Cloud Sync's storage on the same drive, which takes only a moment, and the folder works from there.", 22, false, cWarn, 32)
 	}
 	local, acct, mode := w.local, w.acct, w.mode
 	u.button(c, image.Rect(u.w-360, body.Max.Y-100, u.w-28, body.Max.Y-28), "Start", true, func() {
@@ -847,7 +861,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	c.RoundRect(r, 18, cPanel)
 	kindIcon(c, r.Min.X+60, r.Min.Y+64, rv.Kind)
 	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+30, r.Max.X-24, r.Min.Y+80), rv.Label, 34, true, cText)
-	c.Paragraph(r.Min.X+110, r.Min.Y+98, r.Max.X-24-(r.Min.X+110), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim, 28)
+	c.TextIn(image.Rect(r.Min.X+110, r.Min.Y+80, r.Max.X-24, r.Min.Y+110), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim)
 	state, col := rootState(*rv)
 	c.Circle(r.Min.X+40, r.Min.Y+152, 9, col)
 	c.TextIn(image.Rect(r.Min.X+60, r.Min.Y+132, r.Max.X-60, r.Min.Y+172), state, 28, true, cText)
@@ -871,43 +885,56 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	tw := min(TextWidth(Ellipsize(state, r.Dx()-84, 28, true), 28, true), r.Dx()-84)
 	c.iconChevron(r.Min.X+60+tw+22, r.Min.Y+152, 22, false, cDim)
 	u.onTap(image.Rect(r.Min.X+16, r.Min.Y+124, r.Min.X+60+tw+48, r.Min.Y+180).Add(image.Pt(c.DX, c.DY)), open)
-	y := r.Min.Y + 210
-	// values wrap instead of being cut off (paths especially)
-	line := func(k, v string) {
-		c.Text(r.Min.X+32, y, k, 20, true, cFaint)
-		y = c.Paragraph(r.Min.X+200, y, r.Max.X-24-(r.Min.X+200), v, 22, false, cText, 30) + 10
-	}
-	if rv.Where != "" {
-		line("In the Browser", rv.Where)
-	}
-	line("In the cloud", strings.TrimPrefix(strings.ReplaceAll(rv.RemotePath, "/", " › "), " › ")) // the account is in the line above
-	line("Files", fmt.Sprintf("%d in %s", st.Files, formatBytes(st.AllBytes)))
-	if rv.Kind != string(vault.KindBackup) {
-		line("On the MPC", fmt.Sprintf("%d (%s)", st.LocalFiles, formatBytes(st.LocalBytes)))
-		line("Cloud only", itoa(st.CloudOnly))
-	}
-	line("Waiting", itoa(st.Pending))
-	if st.Left > 0 { // tap it for the list, to sync any of them again
-		y0 := y
-		line("Not syncing", plural(st.Left, "item ›", "items ›"))
-		u.onTap(image.Rect(r.Min.X+16, y0-26, r.Max.X-16, y-4).Add(image.Pt(c.DX, c.DY)), func() { u.Push(&problemsScreen{id: pid}) })
-	}
-	line("Last checked", ago(st.LastSync))
+	// The card, top down: what's wrong (right under the status), then the details, which stop before the Sync history
+	// bar at the bottom so nothing ever runs into it; the paths take at most two lines each.
+	y := r.Min.Y + 196
+	full := r.Dx() - 64
 	if rv.Problem != "" {
-		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, rv.Problem, 20, true, cBad, 28)
+		y = c.ParagraphMax(r.Min.X+32, y, full, rv.Problem, 20, true, cBad, 28, 2) + 4
 	}
 	if st.Detail != "" && st.State == "error" {
-		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, st.Detail, 20, true, cBad, 28)
+		y = c.ParagraphMax(r.Min.X+32, y, full, st.Detail, 20, true, cBad, 28, 3)
 		if st.Tech != "" {
-			y = c.Paragraph(r.Min.X+32, y+4, r.Dx()-64, "Details: "+st.Tech, 18, false, cFaint, 24)
+			y = c.ParagraphMax(r.Min.X+32, y, full, "Details: "+st.Tech, 18, false, cFaint, 24, 1)
+		}
+		y += 4
+	}
+	y += 14
+	barTop := r.Max.Y - 24 - 88
+	limit := barTop - 14
+	vw := r.Max.X - 24 - (r.Min.X + 200)
+	line := func(k, v string, most int) bool {
+		if y > limit {
+			return false
+		}
+		most = min(most, 1+(limit-y)/30)
+		c.Text(r.Min.X+32, y, k, 20, true, cFaint)
+		y = c.ParagraphMax(r.Min.X+200, y, vw, v, 22, false, cText, 30, most) + 10
+		return true
+	}
+	if rv.Where != "" {
+		line("In the Browser", rv.Where, 2)
+	}
+	line("In the cloud", strings.TrimPrefix(strings.ReplaceAll(rv.RemotePath, "/", " › "), " › "), 2) // the account is in the line above
+	line("Files", commas(st.Files)+" in "+formatBytes(st.AllBytes), 1)
+	line("Waiting", commas(st.Pending), 1)
+	if st.Left > 0 { // tap it for the list, to sync any of them again
+		y0 := y
+		if line("Not syncing", plural(st.Left, "item ›", "items ›"), 1) {
+			u.onTap(image.Rect(r.Min.X+16, y0-26, r.Max.X-16, y-4).Add(image.Pt(c.DX, c.DY)), func() { u.Push(&problemsScreen{id: pid}) })
 		}
 	}
+	if rv.Kind != string(vault.KindBackup) {
+		line("On the MPC", commas(st.LocalFiles)+" ("+formatBytes(st.LocalBytes)+")", 1)
+		line("Cloud only", commas(st.CloudOnly), 1)
+	}
+	line("Last checked", ago(st.LastSync), 1)
 	// Sync history; while files move, the same place shows what is moving and how far it has got (tap for each file)
 	openHistory := func() { u.Push(&activityScreen{root: pid, label: label}) }
 	if len(st.Transfers) == 0 {
-		u.button(c, image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68), "Sync history", false, openHistory)
+		u.button(c, image.Rect(r.Min.X+24, r.Max.Y-24-64, r.Max.X-24, r.Max.Y-24), "Sync history", false, openHistory)
 	} else {
-		box := image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+92)
+		box := image.Rect(r.Min.X+24, barTop, r.Max.X-24, r.Max.Y-24)
 		c.RoundRect(box, 14, cPanel2)
 		ups, downs := 0, 0
 		var done, total int64

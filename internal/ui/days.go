@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"image"
 	"strconv"
 
@@ -39,7 +38,7 @@ func (d *daysScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	box := image.Rect(x, left.Min.Y+84, left.Max.X-36, left.Min.Y+184)
 	c.RoundRect(box, 14, cPanel2)
 	c.TextCenter(box, shown, 44, true, col)
-	hint := fmt.Sprintf("Enter 1 to %d days. Opening a file restarts its count.", app.MaxFreeUpDays)
+	hint := "Enter 1 to " + commas(app.MaxFreeUpDays) + " days. Opening a file restarts its count."
 	c.Paragraph(x, box.Max.Y+40, left.Dx()-72, hint, 20, false, cDim, 28)
 	by := left.Max.Y - 96
 	bw := (left.Dx() - 72 - 16) / 2

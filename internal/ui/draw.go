@@ -355,6 +355,19 @@ func (c *Canvas) Paragraph(x, y, width int, s string, size float64, bold bool, c
 	return y
 }
 
+// ParagraphMax is Paragraph with at most most lines; the last one ends in "..." when the text goes on.
+func (c *Canvas) ParagraphMax(x, y, width int, s string, size float64, bold bool, col color.Color, lineH, most int) int {
+	ls := Wrap(s, width, size, bold)
+	if most > 0 && len(ls) > most {
+		ls = append(ls[:most-1], Ellipsize(strings.Join(ls[most-1:], " "), width, size, bold))
+	}
+	for _, l := range ls {
+		c.Text(x, y, l, size, bold, col)
+		y += lineH
+	}
+	return y
+}
+
 // QR draws a QR code for data, size px square (with a white quiet zone).
 func (c *Canvas) QR(x, y, size int, data string) {
 	code, err := qr.Encode(data, qr.M)

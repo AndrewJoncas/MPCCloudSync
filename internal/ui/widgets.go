@@ -52,7 +52,7 @@ func daysText(d int) string {
 	case d == 1:
 		return "1 day"
 	}
-	return fmt.Sprintf("%d days", d)
+	return commas(d) + " days"
 }
 
 // The - and + buttons step through these (Never last); tap the number to type any number of days.
