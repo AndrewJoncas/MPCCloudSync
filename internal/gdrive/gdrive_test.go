@@ -58,8 +58,15 @@ func TestDrive(t *testing.T) {
 	}
 
 	app, err := c.Mkdir(ctx, root.ID, "MPCCloudSync")
-	if err != nil || !app.Folder || app.ParentID != root.ID {
+	if err != nil || !app.Folder || app.ParentID == "" { // Drive names My Drive's real ID as the parent, not "root"
 		t.Fatalf("mkdir: %+v %v", app, err)
+	}
+	// My Drive can be listed though not read (drive.file), and asking for it by Item costs no request
+	if top, err := c.Children(ctx, root.ID); err != nil || len(top) != 1 || top[0].ID != app.ID {
+		t.Fatalf("My Drive's children: %+v %v", top, err)
+	}
+	if again, err := c.Item(ctx, root.ID); err != nil || !again.Root {
+		t.Fatalf("item root: %+v %v", again, err)
 	}
 	if _, err := c.Mkdir(ctx, root.ID, "MPCCloudSync"); !errors.Is(err, cloud.ErrConflict) {
 		t.Fatalf("second mkdir: %v", err)

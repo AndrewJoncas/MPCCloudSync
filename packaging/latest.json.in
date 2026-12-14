@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Google Drive folders sync again: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
+  "message": "Google Drive folders work: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

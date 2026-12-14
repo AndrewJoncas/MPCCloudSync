@@ -1,9 +1,9 @@
 {
-  "version": "1.2.10",
-  "message": "Google Drive folders sync again: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
+  "version": "1.2.11",
+  "message": "Google Drive folders work: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.10/MPCCloudSync-1.2.10-mpc-armv7.zip", "sha256": "9865ec160fd9cf028783802ffbef3fb8a5dc6c2f0d61d9bf2cb750dc58c2274b"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.10/MPCCloudSync-1.2.10-mpc-aarch64.zip", "sha256": "01652508dfc1c45d03c6c99df587dca7567ba3fb9b72741b98f9cd3811ece203"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-armv7.zip", "sha256": "c3b56101f168e0cd07871d4e3f2126d5dfc7c0151dc63dd37f1d2286b7777c04"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-aarch64.zip", "sha256": "d1d0b0857f138d0a99d91d199ece0b94c6f335671e391de32bd3ed10d47d5d28"}
   }
 }

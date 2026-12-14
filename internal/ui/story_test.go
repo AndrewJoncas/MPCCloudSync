@@ -94,7 +94,7 @@ func TestStory(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); time.Sleep(300 * time.Millisecond) }()
 	a.Start(ctx)
-	u := New(a, "1.2.10")
+	u := New(a, "1.2.11")
 	shot := func(name string) {
 		u.mu.Lock()
 		u.toast = ""

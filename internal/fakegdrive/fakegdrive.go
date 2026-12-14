@@ -375,14 +375,10 @@ var (
 
 func unq(s string) string { return strings.NewReplacer(`\'`, `'`, `\\`, `\`).Replace(s) }
 
-// resolve finds a file by the ID a request names. Like Google with the drive.file scope, My Drive itself is reachable
-// only as "root": its real ID (which files list as their parent) answers File not found.
+// resolve finds a file by the ID a request names ("root" is My Drive).
 func (s *Server) resolve(id string) *node {
 	if id == "root" {
 		return s.nodes["root-id"]
-	}
-	if id == "root-id" {
-		return nil
 	}
 	return s.nodes[id]
 }
@@ -471,6 +467,9 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := s.resolve(id)
+	if n != nil && n.id == "root-id" { // as with drive.file: My Drive can be listed and filled, never read or changed
+		n, id = nil, "root-id."
+	}
 	if n == nil {
 		apiErr(w, 404, "notFound", "File not found: "+id)
 		return

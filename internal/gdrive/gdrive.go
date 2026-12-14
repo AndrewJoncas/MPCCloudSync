@@ -4,8 +4,9 @@
 // and folders it created itself, and nothing else in the user's Drive. That is enough for MPC folders (backed up and
 // cloud-backed), which live under MPCCloudSync/<device>/ in the user's Drive.
 //
-// With drive.file, My Drive itself answers "File not found" when a request names it by its real ID (in a query, as a
-// parent, or to read it), though files still list that ID as their parent. Requests therefore name it "root" (see ref).
+// With drive.file, My Drive itself can't be read: GET files/root (or its real ID) answers "File not found", though
+// listing its children and creating files in it work, and files list its real ID as their parent. So RootItem asks
+// Google nothing and calls My Drive "root", the name Drive accepts anywhere a file ID goes.
 //
 // Drive differs from OneDrive in ways the sync engine doesn't see: names aren't unique in a folder (Mkdir, Upload and
 // Move check first and report cloud.ErrConflict, like OneDrive's conflictBehavior=fail), there are no If-Match
@@ -28,7 +29,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/cloud"
@@ -53,9 +53,6 @@ type Client struct {
 	Chunk       int64 // resumable upload chunk (a multiple of 256 KiB; default 8 MiB)
 	Retries     int
 	Sleep       func(ctx context.Context, d time.Duration) error
-
-	rootMu sync.Mutex
-	rootID string // My Drive's real ID, once known
 }
 
 func New(tokens TokenSource) *Client { return &Client{Tokens: tokens} }
@@ -352,51 +349,17 @@ func (c *Client) Info(ctx context.Context) (cloud.AccountInfo, error) {
 	return info, nil
 }
 
+// RootItem is My Drive, as "root": drive.file can't read it (see the package comment).
 func (c *Client) RootItem(ctx context.Context) (cloud.Item, error) {
-	var f file
-	if err := c.getJSON(ctx, "/drive/v3/files/root?fields="+fileFields, &f); err != nil {
-		return cloud.Item{}, err
-	}
-	c.rootMu.Lock()
-	c.rootID = f.ID
-	c.rootMu.Unlock()
-	it := f.item()
-	it.Folder, it.Root, it.ParentID = true, true, ""
-	return it, nil
-}
-
-// ref is the ID to put in a request for the file with this ID: "root" for My Drive, which drive.file can't name by its
-// real ID.
-func (c *Client) ref(ctx context.Context, id string) (string, error) {
-	if id == "" || id == "root" {
-		return "root", nil
-	}
-	c.rootMu.Lock()
-	root := c.rootID
-	c.rootMu.Unlock()
-	if root == "" {
-		r, err := c.RootItem(ctx)
-		if err != nil {
-			return "", err
-		}
-		root = r.ID
-	}
-	if id == root {
-		return "root", nil
-	}
-	return id, nil
+	return cloud.Item{ID: "root", Name: "My Drive", Folder: true, Root: true}, nil
 }
 
 func (c *Client) Item(ctx context.Context, id string) (cloud.Item, error) {
-	ref, err := c.ref(ctx, id)
-	if err != nil {
-		return cloud.Item{}, err
-	}
-	if ref == "root" {
+	if id == "root" {
 		return c.RootItem(ctx)
 	}
 	var f file
-	if err := c.getJSON(ctx, "/drive/v3/files/"+url.PathEscape(ref)+"?fields="+fileFields, &f); err != nil {
+	if err := c.getJSON(ctx, "/drive/v3/files/"+url.PathEscape(id)+"?fields="+fileFields, &f); err != nil {
 		return cloud.Item{}, err
 	}
 	if f.Trashed {
@@ -436,20 +399,12 @@ func (c *Client) list(ctx context.Context, q string) ([]cloud.Item, error) {
 }
 
 func (c *Client) Children(ctx context.Context, id string) ([]cloud.Item, error) {
-	ref, err := c.ref(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return c.list(ctx, quote(ref)+" in parents and trashed=false")
+	return c.list(ctx, quote(id)+" in parents and trashed=false")
 }
 
 // child finds a folder's child by name ("" ID if there's none).
 func (c *Client) child(ctx context.Context, parentID, name string) (cloud.Item, error) {
-	ref, err := c.ref(ctx, parentID)
-	if err != nil {
-		return cloud.Item{}, err
-	}
-	items, err := c.list(ctx, quote(ref)+" in parents and name="+quote(name)+" and trashed=false")
+	items, err := c.list(ctx, quote(parentID)+" in parents and name="+quote(name)+" and trashed=false")
 	if err != nil || len(items) == 0 {
 		return cloud.Item{}, err
 	}
@@ -592,11 +547,7 @@ func (c *Client) Upload(ctx context.Context, parentID, name string, r io.ReaderA
 		} else if ex.ID != "" {
 			return cloud.Item{}, fmt.Errorf("%w: %s", cloud.ErrConflict, name)
 		}
-		ref, err := c.ref(ctx, parentID)
-		if err != nil {
-			return cloud.Item{}, err
-		}
-		meta["name"], meta["parents"] = name, []string{ref}
+		meta["name"], meta["parents"] = name, []string{parentID}
 		method, u = "POST", "/upload/drive/v3/files"
 	}
 	small := c.SmallUpload
@@ -714,13 +665,9 @@ func (c *Client) Mkdir(ctx context.Context, parentID, name string) (cloud.Item, 
 	} else if ex.ID != "" {
 		return cloud.Item{}, fmt.Errorf("%w: %s", cloud.ErrConflict, name)
 	}
-	ref, err := c.ref(ctx, parentID)
-	if err != nil {
-		return cloud.Item{}, err
-	}
 	var f file
 	if err := c.sendJSON(ctx, "POST", "/drive/v3/files?fields="+fileFields,
-		map[string]any{"name": name, "mimeType": folderMime, "parents": []string{ref}}, &f); err != nil {
+		map[string]any{"name": name, "mimeType": folderMime, "parents": []string{parentID}}, &f); err != nil {
 		return cloud.Item{}, err
 	}
 	it := f.item()
@@ -755,16 +702,8 @@ func (c *Client) Move(ctx context.Context, id, newParentID, newName, ifMatch str
 	}
 	v := url.Values{"fields": {fileFields}}
 	if newParentID != "" && newParentID != cur.ParentID {
-		add, err := c.ref(ctx, newParentID)
-		if err != nil {
-			return cloud.Item{}, err
-		}
-		remove, err := c.ref(ctx, cur.ParentID)
-		if err != nil {
-			return cloud.Item{}, err
-		}
-		v.Set("addParents", add)
-		v.Set("removeParents", remove)
+		v.Set("addParents", newParentID)
+		v.Set("removeParents", cur.ParentID)
 	}
 	body := map[string]any{}
 	if newName != "" {
