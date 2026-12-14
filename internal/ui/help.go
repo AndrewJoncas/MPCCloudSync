@@ -237,3 +237,11 @@ func (u *UI) updateNotice(s *app.Snapshot) {
 	}
 	u.modal = m
 }
+
+func (p *problemsScreen) Help() []helpTopic {
+	return []helpTopic{
+		{"Files that can't sync", "Files the cloud refused, or that failed three times in a row. Everything else in the folder carries on. Try again sends them once more (Sync now and a restart do too); a name the cloud doesn't allow fails again until the file is renamed on the MPC, which would break projects that use it."},
+		{"Leave on the MPC", "Stops trying, and stops the warning: the folder shows Up to date again. The file stays on the MPC, works as before and is never freed up, but it isn't in the cloud. New problems still warn. Leave all on the MPC does this for every file listed."},
+		{"Sync it again", "Undoes Leave on the MPC: the file is tried again now. If it still can't sync, it is back in the list with why."},
+	}
+}

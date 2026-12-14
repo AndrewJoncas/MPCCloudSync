@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,4 +62,61 @@ func TestProblemsScreen(t *testing.T) {
 		t.Fatalf("problems: %+v", pf)
 	}
 	tap(u, 28+180, 800-64) // Try again: no harm for a bad name (it stays until renamed)
+
+	// the first card's Leave on MPC: it moves to "Left on the MPC only", and the folder no longer warns about it
+	cardButtons := func() []image.Rectangle {
+		u.Render()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		var out []image.Rectangle
+		for _, h := range u.hits {
+			if h.r.Dx() == 240 && h.r.Dy() == 64 {
+				out = append(out, h.r)
+			}
+		}
+		return out
+	}
+	bs := cardButtons()
+	if len(bs) != 2 {
+		t.Fatalf("card buttons: %v", bs)
+	}
+	tap(u, bs[0].Min.X+20, bs[0].Min.Y+20)
+	waitUntil(t, "left on the MPC", func() bool {
+		st := a.Snapshot().Roots[0].Status
+		return st.Left == 1 && st.Problems == 1
+	})
+	if lf := a.Snapshot().Roots[0].LeftFiles; len(lf) != 1 || !strings.HasSuffix(lf[0].Path, "130?.WAV") {
+		t.Fatalf("left: %+v", lf)
+	}
+	b = u.Render()
+	if s := os.Getenv("SHOTS"); s != "" {
+		os.WriteFile(filepath.Join(s, "21-problems-left.png"), b, 0o644)
+	}
+	// Leave all on the MPC: nothing warns; the folder screen says how many are left there
+	tap(u, 28+280+100, 800-64)
+	waitUntil(t, "all left", func() bool { st := a.Snapshot().Roots[0].Status; return st.Left == 2 && st.Problems == 0 })
+	if st, _ := rootState(a.Snapshot().Roots[0]); st != "Up to date" {
+		t.Fatalf("folder state with everything left: %q", st)
+	}
+	u.mu.Lock()
+	u.Home()
+	u.Push(&folderScreen{id: a.Snapshot().Roots[0].ID})
+	u.mu.Unlock()
+	b = u.Render()
+	if s := os.Getenv("SHOTS"); s != "" {
+		os.WriteFile(filepath.Join(s, "22-folder-left.png"), b, 0o644)
+	}
+	// Sync it again on one: it is a problem again (its name still isn't allowed)
+	u.mu.Lock()
+	u.Push(&problemsScreen{id: a.Snapshot().Roots[0].ID})
+	u.mu.Unlock()
+	bs = cardButtons()
+	if s := os.Getenv("SHOTS"); s != "" {
+		os.WriteFile(filepath.Join(s, "23-left-only.png"), u.Render(), 0o644)
+	}
+	if len(bs) == 0 {
+		t.Fatalf("no Sync it again buttons: %+v", a.Snapshot().Roots[0].LeftFiles)
+	}
+	tap(u, bs[0].Min.X+20, bs[0].Min.Y+20)
+	waitUntil(t, "synced again", func() bool { st := a.Snapshot().Roots[0].Status; return st.Left == 1 && st.Problems == 1 })
 }

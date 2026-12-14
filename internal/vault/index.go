@@ -28,7 +28,10 @@ type Entry struct {
 	LMTime time.Time `json:"lmtime"`
 	Access time.Time `json:"access"`
 	Err    string    `json:"err,omitempty"` // why it can't be uploaded (shown on the tile)
-	ino    uint64
+	// Left: the person chose Leave on the MPC only for it (it couldn't sync). It isn't synced, warned about or freed
+	// up until they choose Sync it again; a file keeps its waiting upload, so it never leaves the MPC.
+	Left bool `json:"left,omitempty"`
+	ino  uint64
 }
 
 // Tombstone is a cloud item to delete.

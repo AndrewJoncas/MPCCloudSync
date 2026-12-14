@@ -907,3 +907,29 @@ func (a *App) BringBackNeed(id string) (need, free int64) {
 	}
 	return need, int64(st.Bavail) * int64(st.Bsize)
 }
+
+// LeaveOnMPC stops trying (and warning about) a folder's files that can't sync: these paths, or all with none.
+func (a *App) LeaveOnMPC(rootID string, paths ...string) (int, error) {
+	a.mu.Lock()
+	rt := a.roots[rootID]
+	a.mu.Unlock()
+	if rt == nil {
+		return 0, fmt.Errorf("that folder isn't syncing")
+	}
+	n := rt.r.LeaveOnMPC(paths...)
+	if n > 0 {
+		a.emit(vault.Event{Time: time.Now(), Root: rootID, Kind: "info", Text: plural(n, "file left", "files left") + " on the MPC only"})
+	}
+	return n, nil
+}
+
+// SyncAgain undoes LeaveOnMPC: these paths (all left ones with none) are tried again now.
+func (a *App) SyncAgain(rootID string, paths ...string) (int, error) {
+	a.mu.Lock()
+	rt := a.roots[rootID]
+	a.mu.Unlock()
+	if rt == nil {
+		return 0, fmt.Errorf("that folder isn't syncing")
+	}
+	return rt.r.SyncAgain(paths...), nil
+}

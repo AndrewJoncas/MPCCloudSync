@@ -792,7 +792,7 @@ func TestUploadFailuresRetry(t *testing.T) {
 		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
 		push()
 	}
-	if pf := r.ProblemFiles(5); len(pf) != 1 || pf[0].Path != "b.wav" || pf[0].Why != "The cloud couldn't find where this goes" {
+	if pf := r.ProblemFiles(5, false); len(pf) != 1 || pf[0].Path != "b.wav" || pf[0].Why != "The cloud couldn't find where this goes" {
 		t.Fatalf("problems: %+v", pf)
 	}
 	if n := r.RetryProblems(); n != 1 {
@@ -831,7 +831,7 @@ func TestNamesTheCloudRefuses(t *testing.T) {
 	r.Scan()
 	g.sync(r)
 	eq(t, remoteList(g.fg, "/P"), []string{"fine.wav"})
-	pf := r.ProblemFiles(10)
+	pf := r.ProblemFiles(10, false)
 	if len(pf) != 2 || pf[0].Path != "CON.wav" || !strings.HasSuffix(pf[0].Why, "CON is a name Windows keeps for itself") ||
 		pf[1].Path != "Vocals." || !pf[1].Dir || !strings.HasSuffix(pf[1].Why, "it ends with a dot") {
 		t.Fatalf("problems: %+v", pf)
@@ -844,5 +844,143 @@ func TestNamesTheCloudRefuses(t *testing.T) {
 	}
 	if r.RetryProblems() != 0 {
 		t.Fatal("Try again cleared a name problem")
+	}
+}
+
+// Leave on the MPC only: a file that can't sync stops being tried and warned about (the folder is up to date), is
+// never freed up (it is only on the MPC), stays left after a restart, Try again doesn't touch it, and Sync it again
+// uploads it. A name problem can be left too, and comes back as a problem when synced again.
+func TestLeaveOnMPC(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	r.Push(context.Background())
+	f := filepath.Join(r.FilesDir(), "b.wav")
+	os.WriteFile(f, []byte("b"), 0o644)
+	r.Adopt()
+	for i := 0; i < 3; i++ {
+		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
+		time.Sleep(5 * time.Millisecond)
+		r.Push(context.Background())
+	}
+	if st := r.Status(); st.Problems != 1 {
+		t.Fatalf("not set aside: %+v", st)
+	}
+	if n := r.LeaveOnMPC("b.wav"); n != 1 {
+		t.Fatalf("left %d", n)
+	}
+	if st := r.Status(); st.Problems != 0 || st.Left != 1 || st.Pending != 0 {
+		t.Fatalf("after leaving: %+v", st)
+	}
+	if pf := r.ProblemFiles(5, false); len(pf) != 0 {
+		t.Fatalf("still a problem: %+v", pf)
+	}
+	if lf := r.ProblemFiles(5, true); len(lf) != 1 || lf[0].Path != "b.wav" || !lf[0].Left {
+		t.Fatalf("left list: %+v", lf)
+	}
+	if r.RetryProblems() != 0 {
+		t.Fatal("Try again took back a left file")
+	}
+	r.Push(context.Background())
+	if _, ok := g.fg.Get("/P/b.wav"); ok {
+		t.Fatal("a left file was uploaded")
+	}
+	old := time.Now().AddDate(-2, 0, 0)
+	os.Chtimes(f, old, old)
+	r.FreeUp(true)
+	if _, err := os.Stat(f); err != nil {
+		t.Fatal("Free up space now removed a file that is only on the MPC")
+	}
+	// it stays left after a restart
+	r.Save()
+	r2 := g.reopen(r)
+	if st := r2.Status(); st.Left != 1 || st.Problems != 0 {
+		t.Fatalf("after a restart: %+v", st)
+	}
+	if n := r2.SyncAgain(); n != 1 {
+		t.Fatalf("synced again %d", n)
+	}
+	time.Sleep(5 * time.Millisecond)
+	r2.Push(context.Background())
+	if _, ok := g.fg.Get("/P/b.wav"); !ok || r2.Status().Left != 0 {
+		t.Fatalf("not uploaded after Sync it again: %+v", r2.Status())
+	}
+
+	// a name problem
+	os.WriteFile(filepath.Join(r2.FilesDir(), "CON.wav"), []byte("c"), 0o644)
+	r2.Adopt()
+	r2.Push(context.Background())
+	if r2.Status().Problems != 1 || r2.LeaveOnMPC() != 1 || r2.Status().Problems != 0 {
+		t.Fatalf("leaving a name problem: %+v", r2.Status())
+	}
+	r2.SyncAgain("CON.wav")
+	r2.Push(context.Background())
+	if st := r2.Status(); st.Problems != 1 || st.Left != 0 {
+		t.Fatalf("the name problem after Sync it again: %+v", st)
+	}
+}
+
+// A left file that is changed on the MPC stays left: the change isn't uploaded, and the folder doesn't warn.
+func TestLeftFileChangedStaysLeft(t *testing.T) {
+	g := newRig(t)
+	local := t.TempDir()
+	r := g.root(KindBackup, "/P", local)
+	g.sync(r)
+	f := filepath.Join(local, "b.wav")
+	os.WriteFile(f, []byte("b"), 0o644)
+	r.Scan()
+	for i := 0; i < 3; i++ {
+		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
+		time.Sleep(5 * time.Millisecond)
+		r.Push(context.Background())
+	}
+	if r.LeaveOnMPC() != 1 {
+		t.Fatalf("not left: %+v", r.Status())
+	}
+	later := time.Now().Add(time.Second)
+	os.WriteFile(f, []byte("changed"), 0o644)
+	os.Chtimes(f, later, later)
+	r.Scan()
+	time.Sleep(5 * time.Millisecond)
+	r.Push(context.Background())
+	if _, ok := g.fg.Get("/P/b.wav"); ok {
+		t.Fatal("a left file was uploaded after it changed")
+	}
+	if st := r.Status(); st.Left != 1 || st.Problems != 0 || st.Pending != 0 {
+		t.Fatalf("status: %+v", st)
+	}
+}
+
+// The same for a cloud-backed folder, where saving a file through the MPC's browser clears its can't-sync mark.
+func TestLeftFileSavedStaysLeft(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	r.Push(context.Background())
+	os.WriteFile(filepath.Join(r.FilesDir(), "b.wav"), []byte("b"), 0o644)
+	r.Adopt()
+	for i := 0; i < 3; i++ {
+		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
+		time.Sleep(5 * time.Millisecond)
+		r.Push(context.Background())
+	}
+	if r.LeaveOnMPC() != 1 {
+		t.Fatalf("not left: %+v", r.Status())
+	}
+	h, err := r.OpenFile(context.Background(), "b.wav", os.O_WRONLY)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.F.Write([]byte("saved again"))
+	h.Wrote()
+	h.Close()
+	time.Sleep(5 * time.Millisecond)
+	r.Push(context.Background())
+	if _, ok := g.fg.Get("/P/b.wav"); ok {
+		t.Fatal("a left file was uploaded after it was saved")
+	}
+	if st := r.Status(); st.Left != 1 || st.Problems != 0 || st.Pending != 0 {
+		t.Fatalf("status: %+v", st)
+	}
+	if lf := r.ProblemFiles(5, true); len(lf) != 1 || lf[0].Why != "" {
+		t.Fatalf("left list: %+v", lf)
 	}
 }

@@ -81,6 +81,7 @@ type Status struct {
 	LocalBytes, AllBytes  int64
 	Pending               int // uploads and other changes waiting
 	Problems              int // files that can't be uploaded (names)
+	Left                  int // files and folders left on the MPC only, by choice
 	Transfers             []Progress
 	LastSync              time.Time
 }
@@ -159,8 +160,8 @@ func Open(spec Spec, env Env) (*Root, error) {
 			return nil, err
 		}
 	}
-	for _, e := range r.ix.Entries { // files set aside as can't sync get another go at each start
-		if e.Err != "" && !IsNameProblem(e.Err) {
+	for _, e := range r.ix.Entries { // files set aside as can't sync get another go at each start (unless left)
+		if e.Err != "" && !IsNameProblem(e.Err) && !e.Left {
 			e.Err = ""
 		}
 	}
@@ -234,12 +235,72 @@ func (r *Root) RetryProblems() int {
 	r.mu.Lock()
 	n := 0
 	for _, e := range r.ix.Entries {
-		if e.Err != "" && !IsNameProblem(e.Err) {
+		if e.Err != "" && !IsNameProblem(e.Err) && !e.Left {
 			e.Err = ""
 			n++
 		}
 	}
 	r.fails = nil
+	if n > 0 {
+		r.markDirty()
+	}
+	r.mu.Unlock()
+	if n > 0 {
+		r.Wake()
+	}
+	return n
+}
+
+// LeaveOnMPC marks files that can't sync (these paths, or all of them with none given) as left on the MPC only:
+// they stop being tried and warned about, and stay on the MPC. It returns how many it marked.
+func (r *Root) LeaveOnMPC(paths ...string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	mark := func(e *Entry) {
+		if e != nil && e.Err != "" && !e.Left {
+			e.Left = true
+			n++
+		}
+	}
+	if len(paths) == 0 {
+		for p, e := range r.ix.Entries {
+			if p != "" {
+				mark(e)
+			}
+		}
+	}
+	for _, p := range paths {
+		mark(r.ix.get(p))
+	}
+	if n > 0 {
+		r.markDirty()
+	}
+	return n
+}
+
+// SyncAgain undoes LeaveOnMPC for these paths (all left ones with none given): they are tried again now.
+func (r *Root) SyncAgain(paths ...string) int {
+	r.mu.Lock()
+	n := 0
+	undo := func(e *Entry) {
+		if e != nil && e.Left {
+			e.Left = false
+			if !IsNameProblem(e.Err) {
+				e.Err = ""
+			}
+			delete(r.fails, e)
+			n++
+		}
+	}
+	if len(paths) == 0 {
+		for _, e := range r.ix.Entries {
+			undo(e)
+		}
+	}
+	for _, p := range paths {
+		undo(r.ix.get(p))
+	}
 	if n > 0 {
 		r.markDirty()
 	}
@@ -280,10 +341,11 @@ func (r *Root) Status() Status {
 	if r.Spec.Paused {
 		st.State = "paused"
 	}
-	// folders whose name the cloud refuses: what's inside them isn't waiting, it stays on the MPC with them
+	// folders whose name the cloud refuses (or left on the MPC before they reached the cloud): what's inside them
+	// isn't waiting, it stays on the MPC with them
 	var outside []string
 	for p, e := range r.ix.Entries {
-		if e.Dir && IsNameProblem(e.Err) {
+		if e.Dir && (IsNameProblem(e.Err) || e.Left && e.RID == "") {
 			outside = append(outside, p+"/")
 		}
 	}
@@ -304,7 +366,9 @@ func (r *Root) Status() Status {
 		}
 		if e.Dir {
 			st.Folders++
-			if e.Err != "" {
+			if e.Left {
+				st.Left++
+			} else if e.Err != "" {
 				st.Problems++
 			} else if e.RID == "" || e.Moved {
 				st.Pending++
@@ -319,7 +383,9 @@ func (r *Root) Status() Status {
 		} else {
 			st.CloudOnly++
 		}
-		if e.Err != "" {
+		if e.Left {
+			st.Left++
+		} else if e.Err != "" {
 			st.Problems++
 		} else if e.Dirty || e.Moved {
 			st.Pending++
@@ -1170,7 +1236,7 @@ func (r *Root) nextJob(parallel bool) (job, bool) {
 	}
 	now := r.now()
 	for p, e := range r.ix.Entries {
-		if p == "" || e.Err != "" || r.claimed[p] {
+		if p == "" || e.Err != "" || e.Left || r.claimed[p] {
 			continue
 		}
 		parent := r.ix.get(parentOf(p))

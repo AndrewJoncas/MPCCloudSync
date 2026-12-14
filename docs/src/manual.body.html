@@ -55,7 +55,8 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
   <tr><td>Delete from the cloud too</td><td>Off by default: deleting a file on the MPC leaves its copy in the cloud, so a mistake can't cost you the backup. On: the delete is copied too, and the cloud keeps the file in its recycle bin for a while.</td></tr>
   <tr><td>Stop syncing</td><td>Stops syncing. Nothing is deleted from the cloud. For a cloud-backed folder you choose: <b>Leave them in the cloud</b> (nothing is downloaded; the folder becomes a plain folder with the files already on the MPC, and the rest are listed in it), or <b>Bring everything back</b> (downloads the rest first, offered only when it fits on the drive). Signing out of an account asks the same.</td></tr>
 </table>
-<p>File names with <code>" * : &lt; &gt; ? / \ |</code> aren't allowed in OneDrive. Those files stay on the MPC and are counted as "can't sync" until you rename them.</p>
+<p>Tap the folder's status (the line with the coloured dot) to see what's behind it, and <b>Sync history</b> for everything that folder has uploaded and downloaded, with what's moving right now at the top.</p>
+<p><b>Files that can't sync.</b> A file the cloud refuses (OneDrive doesn't allow names with <code>" * : &lt; &gt; ? / \ |</code>, for example), or one that failed three times in a row, is listed with the reason. Nothing is renamed, since renaming would break projects that use it. <b>Try again</b> sends them once more. <b>Leave on the MPC</b> (or <b>Leave all on the MPC</b>) stops trying and stops the warning: the file stays on the MPC, works as before and is never freed up, but it isn't in the cloud. The folder shows how many are left there; tap that line and <b>Sync it again</b> to undo it.</p>
 
 <h2 id="settings">Settings</h2>
 <img class="shot" src="assets/shots/settings.png" alt="Settings">
@@ -63,7 +64,7 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
   <li><b>Drive for cloud files</b>: where files opened from the cloud are kept, and where the Cloud folder shows up in the browser. It can only be changed while no cloud folders are set up.</li>
   <li><b>Free up after</b>: the default for cloud-backed folders and cloud folders, 365 days on a new install. Tap the number to type any number of days. Each folder can have its own.</li>
   <li><b>Check for updates</b> (on unless you turn it off): once a day Cloud Sync asks this website for the newest version number. If there's a newer one, it says so once after the MPC is switched on, and here in Settings, with an <b>Update now</b> button (or tap <b>Check now</b> in Settings to look right away): it downloads the new version over a checked connection, checks it against its SHA-256, and asks before installing. Cloud Sync then restarts by itself (MPC too, only when the update changes the MENU tile; it says so first). Running the <a href="setup.html">install command</a> again works too. It also adds your MPC to an anonymous install count (a random number, the version and the chip type: see the <a href="privacy.html">privacy policy</a>). Nothing about you or your files is sent, and turning this off stops both.</li>
-  <li><b>Recent activity</b>: the latest downloads, uploads, conflicts and problems.</li>
+  <li><b>Recent activity</b>: the latest downloads, uploads, conflicts and problems, for every folder.</li>
 </ul>
 
 <h2 id="conflicts">Conflicts</h2>

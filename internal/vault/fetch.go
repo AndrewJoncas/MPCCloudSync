@@ -322,21 +322,24 @@ func (r *Root) NotUploaded() []string {
 	return out
 }
 
-// ProblemFile is a file that can't sync, and why.
+// ProblemFile is a file that can't sync, and why ("" for a left file changed since).
 type ProblemFile struct {
 	Path, Why string
 	Dir       bool
+	Left      bool // left on the MPC only, by choice
 }
 
-// ProblemFiles lists files that can't sync (at most most), sorted by path.
-func (r *Root) ProblemFiles(most int) []ProblemFile {
+// ProblemFiles lists files that can't sync (at most most), sorted by path: the ones still warned about, or with left
+// set, the ones left on the MPC only.
+func (r *Root) ProblemFiles(most int, left bool) []ProblemFile {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []ProblemFile
 	for p, e := range r.ix.Entries {
-		if p != "" && e.Err != "" {
-			out = append(out, ProblemFile{Path: p, Why: e.Err, Dir: e.Dir})
+		if p == "" || e.Left != left || !left && e.Err == "" {
+			continue
 		}
+		out = append(out, ProblemFile{Path: p, Why: e.Err, Dir: e.Dir, Left: e.Left})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	if len(out) > most {

@@ -887,6 +887,11 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		line("Cloud only", itoa(st.CloudOnly))
 	}
 	line("Waiting", itoa(st.Pending))
+	if st.Left > 0 { // tap it for the list, to sync any of them again
+		y0 := y
+		line("Left on MPC", plural(st.Left, "item, not synced ›", "items, not synced ›"))
+		u.onTap(image.Rect(r.Min.X+16, y0-26, r.Max.X-16, y-4).Add(image.Pt(c.DX, c.DY)), func() { u.Push(&problemsScreen{id: pid}) })
+	}
 	line("Last checked", ago(st.LastSync))
 	if rv.Problem != "" {
 		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, rv.Problem, 20, true, cBad, 28)

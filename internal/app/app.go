@@ -772,6 +772,7 @@ type RootView struct {
 	FreeUpDays                             int
 	Problem                                string
 	ProblemFiles                           []vault.ProblemFile // files that can't sync (a few), with why
+	LeftFiles                              []vault.ProblemFile // files left on the MPC only, by choice (a few)
 	Status                                 vault.Status
 }
 
@@ -838,7 +839,10 @@ func (a *App) Snapshot() Snapshot {
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
 			FreeUpDays: sp.FreeUpDays, Status: rt.r.Status()}
 		if v.Status.Problems > 0 {
-			v.ProblemFiles = rt.r.ProblemFiles(50)
+			v.ProblemFiles = rt.r.ProblemFiles(50, false)
+		}
+		if v.Status.Left > 0 {
+			v.LeftFiles = rt.r.ProblemFiles(50, true)
 		}
 		rt.mnt.Lock()
 		v.Problem = rt.mountErr
