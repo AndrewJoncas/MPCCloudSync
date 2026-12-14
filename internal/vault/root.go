@@ -105,6 +105,7 @@ type Root struct {
 	relistMu  sync.Mutex
 	saveMu    sync.Mutex          // one index save at a time: two at once could leave a cut-off index
 	hashed    map[string]hashMemo // hashes worked out before taking r.mu (prehash), by local path
+	fails     map[*Entry]int      // failures in a row, before a file is set aside as can't sync
 	Recovered string              // set when the saved index couldn't be read and was rebuilt (why)
 	ix        *index
 	files     string // where local copies live (backup: the folder itself)
@@ -156,6 +157,11 @@ func Open(spec Spec, env Env) (*Root, error) {
 	if spec.Kind != KindBackup {
 		if err := os.MkdirAll(files, 0o755); err != nil {
 			return nil, err
+		}
+	}
+	for _, e := range r.ix.Entries { // files set aside as can't sync get another go at each start
+		if e.Err != "" && e.Err != "Name not allowed in the cloud" {
+			e.Err = ""
 		}
 	}
 	if recovered != "" {
@@ -221,6 +227,27 @@ func (r *Root) setState(state, detail string) {
 	r.mu.Lock()
 	r.state, r.detail = state, detail
 	r.mu.Unlock()
+}
+
+// RetryProblems clears every file's can't-sync mark so the next push tries them again (Sync now, Try again, start).
+func (r *Root) RetryProblems() int {
+	r.mu.Lock()
+	n := 0
+	for _, e := range r.ix.Entries {
+		if e.Err != "" && e.Err != "Name not allowed in the cloud" {
+			e.Err = ""
+			n++
+		}
+	}
+	r.fails = nil
+	if n > 0 {
+		r.markDirty()
+	}
+	r.mu.Unlock()
+	if n > 0 {
+		r.Wake()
+	}
+	return n
 }
 
 // UpdateSpec changes the folder's settings (Pause, Keep local, Free up after, mirror deletes) while it runs.
@@ -963,6 +990,14 @@ func (r *Root) Push(ctx context.Context) error {
 	results := make(chan done)
 	running, alone := 0, false
 	var stop error
+	var failed []string // jobs that failed this push: not tried again until the next one
+	defer func() {
+		r.mu.Lock()
+		for _, k := range failed {
+			delete(r.claimed, k)
+		}
+		r.mu.Unlock()
+	}()
 	for {
 		for stop == nil && !alone && running < PushWorkers {
 			j, ok := r.nextJob(running > 0)
@@ -982,7 +1017,11 @@ func (r *Root) Push(ctx context.Context) error {
 			alone = false
 		}
 		r.mu.Lock()
-		delete(r.claimed, d.j.key())
+		if d.err != nil && !errors.Is(d.err, cloud.ErrAuth) && !cloud.Temporary(d.err) && ctx.Err() == nil {
+			failed = append(failed, d.j.key()) // stays claimed for the rest of this push
+		} else {
+			delete(r.claimed, d.j.key())
+		}
 		r.mu.Unlock()
 		if d.err == nil {
 			continue
@@ -996,7 +1035,16 @@ func (r *Root) Push(ctx context.Context) error {
 		r.emit("error", d.j.path, d.err.Error(), 0)
 		r.mu.Lock()
 		if d.j.e != nil && r.ix.get(d.j.path) == d.j.e {
-			d.j.e.Err = shortErr(d.err)
+			// a file is only set aside (shown as can't sync) after failing 3 times in a row; Sync now and the next
+			// start try it again
+			if r.fails == nil {
+				r.fails = map[*Entry]int{}
+			}
+			r.fails[d.j.e]++
+			if r.fails[d.j.e] >= 3 {
+				d.j.e.Err = shortErr(d.err)
+				delete(r.fails, d.j.e)
+			}
 		}
 		if d.j.kind == "delete" {
 			r.dropTombLocked(d.j.tomb.RID)
@@ -1020,6 +1068,10 @@ func shortErr(err error) string {
 	switch {
 	case errors.Is(err, cloud.ErrBadName):
 		return "Name not allowed in the cloud"
+	case errors.Is(err, cloud.ErrNotFound):
+		return "The cloud couldn't find where this goes"
+	case errors.Is(err, cloud.ErrConflict):
+		return "Something with this name is already in the cloud"
 	}
 	s := err.Error()
 	if len(s) > 80 {
@@ -1312,6 +1364,18 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 	prog := func(n int64) { r.setTransfer(rel, n, fi.Size(), true) }
 	it, err := p.Upload(ctx, parentRID, name, f, fi.Size(), fi.ModTime(), rid, etag, prog)
 	switch {
+	case errors.Is(err, cloud.ErrNotFound) && rid == "":
+		// new file, "not found": either its folder is gone from the cloud (make it again), or the upload's session
+		// went away part way (try again later)
+		if _, perr := p.Item(ctx, parentRID); errors.Is(perr, cloud.ErrNotFound) && parentOf(rel) != "" {
+			r.mu.Lock()
+			r.forgetRemoteSubtreeLocked(parentOf(rel))
+			r.markDirty()
+			r.mu.Unlock()
+			r.emit("info", parentOf(rel), "The folder was gone from the cloud: making it again", 0)
+			return nil
+		}
+		return err
 	case errors.Is(err, cloud.ErrPrecondition) || (errors.Is(err, cloud.ErrNotFound) && rid != ""):
 		// the cloud copy changed (or vanished) since we last saw it: upload ours under a conflict name
 		r.mu.Lock()

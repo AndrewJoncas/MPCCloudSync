@@ -856,11 +856,11 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, st.Detail, 20, false, cBad, 28)
 	}
 	if st.Problems > 0 {
-		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, plural(st.Problems, "file can't", "files can't")+" sync. Rename on the MPC (in the browser) to fix:", 20, false, cWarn, 28)
-		for _, pf := range rv.ProblemFiles {
-			y = c.Paragraph(r.Min.X+48, y, r.Dx()-80, "• "+strings.ReplaceAll(pf.Path, "/", " › "), 20, true, cText, 26)
-			y = c.Paragraph(r.Min.X+64, y, r.Dx()-96, pf.Why, 18, false, cDim, 24) + 4
-		}
+		pr := image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68)
+		pid := rv.ID
+		u.button(c, pr, plural(st.Problems, "file can't sync", "files can't sync")+": see why", false, func() {
+			u.Push(&problemsScreen{id: pid})
+		})
 	}
 	// the transfers running now: the whole name, with its progress under it
 	for i, t := range st.Transfers {

@@ -774,9 +774,10 @@ func (a *App) SyncNow(id string) {
 	}
 	a.mu.Unlock()
 	for _, rt := range rts {
-		if rt.r.Spec.Kind == vault.KindBackup {
+		if rt.r.SpecCopy().Kind == vault.KindBackup {
 			rt.r.Scan()
 		}
+		rt.r.RetryProblems() // files that couldn't sync get another go
 		rt.r.Wake()
 		a.wakeAccount(rt.r.Spec.Account)
 	}

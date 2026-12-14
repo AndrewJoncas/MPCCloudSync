@@ -759,3 +759,60 @@ func TestAdoptedOldFilesStay(t *testing.T) {
 		t.Fatal("Free up space now freed nothing")
 	}
 }
+
+// A failed upload is tried again before the file is set aside as can't sync (3 pushes in a row), Try again (and
+// Sync now, and a restart) clears that, and an upload whose cloud folder has gone makes the folder again.
+func TestUploadFailuresRetry(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	r.Push(context.Background()) // the cloud folder
+	write := func(p, data string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(r.FilesDir(), p)), 0o755)
+		os.WriteFile(filepath.Join(r.FilesDir(), p), []byte(data), 0o644)
+		r.Adopt()
+	}
+	push := func() { time.Sleep(5 * time.Millisecond); r.Push(context.Background()) }
+
+	// one "not found" (an upload session that went away): tried again next time, not set aside
+	write("a.wav", "a")
+	g.fg.FailNext["/v1.0/me/drive/items/"] = 404
+	push()
+	if st := r.Status(); st.Problems != 0 || st.Pending != 1 {
+		t.Fatalf("after one failure: %+v", st)
+	}
+	push()
+	if _, ok := g.fg.Get("/P/a.wav"); !ok {
+		t.Fatal("not uploaded on the next try")
+	}
+
+	// failing 3 pushes in a row: set aside, then Try again uploads it
+	write("b.wav", "b")
+	for i := 0; i < 3; i++ {
+		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
+		push()
+	}
+	if pf := r.ProblemFiles(5); len(pf) != 1 || pf[0].Path != "b.wav" || pf[0].Why != "The cloud couldn't find where this goes" {
+		t.Fatalf("problems: %+v", pf)
+	}
+	if n := r.RetryProblems(); n != 1 {
+		t.Fatalf("retried %d", n)
+	}
+	push()
+	if _, ok := g.fg.Get("/P/b.wav"); !ok || r.Status().Problems != 0 {
+		t.Fatalf("not uploaded after Try again: %+v", r.Status())
+	}
+
+	// the cloud folder a new file goes into was deleted elsewhere: it is made again, with its files
+	write("Song/old.wav", "old")
+	push()
+	g.fg.Remove("/P/Song")
+	write("Song/new.wav", "new")
+	push()
+	push()
+	push()
+	for _, f := range []string{"/P/Song/old.wav", "/P/Song/new.wav"} {
+		if _, ok := g.fg.Get(f); !ok {
+			t.Fatalf("%s not in the cloud: %v", f, remoteList(g.fg, "/P"))
+		}
+	}
+}

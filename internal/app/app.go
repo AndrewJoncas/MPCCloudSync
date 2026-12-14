@@ -838,7 +838,7 @@ func (a *App) Snapshot() Snapshot {
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
 			FreeUpDays: sp.FreeUpDays, Status: rt.r.Status()}
 		if v.Status.Problems > 0 {
-			v.ProblemFiles = rt.r.ProblemFiles(4)
+			v.ProblemFiles = rt.r.ProblemFiles(50)
 		}
 		rt.mnt.Lock()
 		v.Problem = rt.mountErr
