@@ -1,9 +1,9 @@
 {
-  "version": "1.2.9",
-  "message": "Files whose names OneDrive doesn't allow stay on the MPC untouched, with the exact reason shown; nothing is renamed.",
+  "version": "1.2.10",
+  "message": "Google Drive folders sync again: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.9/MPCCloudSync-1.2.9-mpc-armv7.zip", "sha256": "cffe795bbe0037004637c3db43b578574d8ce1f78fec6c22f8aad62ddadbc351"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.9/MPCCloudSync-1.2.9-mpc-aarch64.zip", "sha256": "1b6f1d66fb3acf7e7320f96f23f1460f9ca4a078743f44475ddd5bdfe0b09efc"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.10/MPCCloudSync-1.2.10-mpc-armv7.zip", "sha256": "9865ec160fd9cf028783802ffbef3fb8a5dc6c2f0d61d9bf2cb750dc58c2274b"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.10/MPCCloudSync-1.2.10-mpc-aarch64.zip", "sha256": "01652508dfc1c45d03c6c99df587dca7567ba3fb9b72741b98f9cd3811ece203"}
   }
 }

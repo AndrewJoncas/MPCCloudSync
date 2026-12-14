@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Files whose names OneDrive doesn't allow stay on the MPC untouched, with the exact reason shown; nothing is renamed.",
+  "message": "Google Drive folders sync again: adding an MPC folder on Google Drive no longer stops with \"File not found\".",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
