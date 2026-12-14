@@ -25,6 +25,7 @@ type rig struct {
 	fg     *fakegraph.Server
 	prov   *onedrive.Client
 	cursor string
+	evMu   sync.Mutex
 	events []Event
 }
 
@@ -56,7 +57,7 @@ func (g *rig) root(kind Kind, remote, local string) *Root {
 	spec := Spec{ID: "r1", Kind: kind, Account: "a", Label: "Test", RemotePath: remote, StoreDir: store, LocalPath: local, FreeUpDays: 30}
 	r, err := Open(spec, Env{
 		Provider:    func() (cloud.Provider, error) { return g.prov, nil },
-		Emit:        func(e Event) { g.events = append(g.events, e) },
+		Emit:        func(e Event) { g.evMu.Lock(); g.events = append(g.events, e); g.evMu.Unlock() },
 		QuietPeriod: time.Millisecond,
 	})
 	if err != nil {
@@ -532,7 +533,7 @@ func (g *rig) reopen(r *Root) *Root {
 	g.t.Helper()
 	r2, err := Open(r.Spec, Env{
 		Provider:    func() (cloud.Provider, error) { return g.prov, nil },
-		Emit:        func(e Event) { g.events = append(g.events, e) },
+		Emit:        func(e Event) { g.evMu.Lock(); g.events = append(g.events, e); g.evMu.Unlock() },
 		QuietPeriod: time.Millisecond,
 	})
 	if err != nil {
@@ -814,5 +815,34 @@ func TestUploadFailuresRetry(t *testing.T) {
 		if _, ok := g.fg.Get(f); !ok {
 			t.Fatalf("%s not in the cloud: %v", f, remoteList(g.fg, "/P"))
 		}
+	}
+}
+
+// A name OneDrive refuses (the ones Windows can't have either) is never renamed: the file, or a folder and
+// everything in it, stays on the MPC only, marked with why; nothing is left "waiting" forever.
+func TestNamesTheCloudRefuses(t *testing.T) {
+	g := newRig(t)
+	local := t.TempDir()
+	r := g.root(KindBackup, "/P", local)
+	os.MkdirAll(filepath.Join(local, "Vocals."), 0o755)
+	os.WriteFile(filepath.Join(local, "Vocals.", "take 1.wav"), []byte("v"), 0o644)
+	os.WriteFile(filepath.Join(local, "CON.wav"), []byte("c"), 0o644)
+	os.WriteFile(filepath.Join(local, "fine.wav"), []byte("f"), 0o644)
+	r.Scan()
+	g.sync(r)
+	eq(t, remoteList(g.fg, "/P"), []string{"fine.wav"})
+	pf := r.ProblemFiles(10)
+	if len(pf) != 2 || pf[0].Path != "CON.wav" || !strings.HasSuffix(pf[0].Why, "CON is a name Windows keeps for itself") ||
+		pf[1].Path != "Vocals." || !pf[1].Dir || !strings.HasSuffix(pf[1].Why, "it ends with a dot") {
+		t.Fatalf("problems: %+v", pf)
+	}
+	if st := r.Status(); st.Pending != 0 || st.Problems != 2 {
+		t.Fatalf("status: %+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(local, "Vocals.", "take 1.wav")); err != nil {
+		t.Fatal("renamed or moved on the MPC")
+	}
+	if r.RetryProblems() != 0 {
+		t.Fatal("Try again cleared a name problem")
 	}
 }

@@ -160,7 +160,7 @@ func Open(spec Spec, env Env) (*Root, error) {
 		}
 	}
 	for _, e := range r.ix.Entries { // files set aside as can't sync get another go at each start
-		if e.Err != "" && e.Err != "Name not allowed in the cloud" {
+		if e.Err != "" && !IsNameProblem(e.Err) {
 			e.Err = ""
 		}
 	}
@@ -234,7 +234,7 @@ func (r *Root) RetryProblems() int {
 	r.mu.Lock()
 	n := 0
 	for _, e := range r.ix.Entries {
-		if e.Err != "" && e.Err != "Name not allowed in the cloud" {
+		if e.Err != "" && !IsNameProblem(e.Err) {
 			e.Err = ""
 			n++
 		}
@@ -280,13 +280,33 @@ func (r *Root) Status() Status {
 	if r.Spec.Paused {
 		st.State = "paused"
 	}
+	// folders whose name the cloud refuses: what's inside them isn't waiting, it stays on the MPC with them
+	var outside []string
+	for p, e := range r.ix.Entries {
+		if e.Dir && IsNameProblem(e.Err) {
+			outside = append(outside, p+"/")
+		}
+	}
 	for p, e := range r.ix.Entries {
 		if p == "" {
 			continue
 		}
+		if len(outside) > 0 && underAny(p, outside) {
+			if e.Dir {
+				st.Folders++
+			} else {
+				st.Files++
+				st.AllBytes += e.Size
+				st.LocalFiles++
+				st.LocalBytes += e.Size
+			}
+			continue
+		}
 		if e.Dir {
 			st.Folders++
-			if e.RID == "" || e.Moved {
+			if e.Err != "" {
+				st.Problems++
+			} else if e.RID == "" || e.Moved {
 				st.Pending++
 			}
 			continue
@@ -1064,10 +1084,26 @@ func (r *Root) Push(ctx context.Context) error {
 	return nil
 }
 
+func underAny(p string, dirs []string) bool {
+	for _, d := range dirs {
+		if strings.HasPrefix(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// NameNotAllowed starts the reason of a file or folder whose name the cloud refuses (": " and why follow). Such
+// files are never renamed: a project finds its samples by name.
+const NameNotAllowed = "Name not allowed in the cloud"
+
+// IsNameProblem reports a reason that is about the name (retrying doesn't help; only a rename would).
+func IsNameProblem(why string) bool { return strings.HasPrefix(why, NameNotAllowed) }
+
 func shortErr(err error) string {
 	switch {
 	case errors.Is(err, cloud.ErrBadName):
-		return "Name not allowed in the cloud"
+		return NameNotAllowed
 	case errors.Is(err, cloud.ErrNotFound):
 		return "The cloud couldn't find where this goes"
 	case errors.Is(err, cloud.ErrConflict):
@@ -1193,10 +1229,20 @@ func (r *Root) runJob(ctx context.Context, p cloud.Provider, j job) error {
 		r.emit("info", j.tomb.Path, "Deleted in the cloud", 0)
 		return nil
 	case "mkdir":
+		name := baseOf(j.path)
+		if p.BadName(name) { // the folder, and everything in it, stays on the MPC only
+			r.mu.Lock()
+			if r.ix.get(j.path) == j.e {
+				j.e.Err = NameNotAllowed + ": " + p.NameProblem(name)
+				r.markDirty()
+			}
+			r.mu.Unlock()
+			r.emit("error", j.path, "Folder not uploaded: "+p.NameProblem(name), 0)
+			return nil
+		}
 		r.mu.Lock()
 		parentRID := r.ix.get(parentOf(j.path)).RID
 		r.mu.Unlock()
-		name := baseOf(j.path)
 		it, err := p.Mkdir(ctx, parentRID, name)
 		if errors.Is(err, cloud.ErrConflict) {
 			it, err = findChild(ctx, p, parentRID, name)
@@ -1307,7 +1353,7 @@ func (r *Root) setTransfer(p string, done, total int64, up bool) {
 func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entry) error {
 	if p.BadName(baseOf(rel)) {
 		r.mu.Lock()
-		e.Err = "Name not allowed in the cloud"
+		e.Err = NameNotAllowed + ": " + p.NameProblem(baseOf(rel))
 		r.markDirty()
 		r.mu.Unlock()
 		r.emit("error", rel, "Not uploaded: the name has characters the cloud doesn't allow", 0)

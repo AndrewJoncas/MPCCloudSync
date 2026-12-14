@@ -325,6 +325,7 @@ func (r *Root) NotUploaded() []string {
 // ProblemFile is a file that can't sync, and why.
 type ProblemFile struct {
 	Path, Why string
+	Dir       bool
 }
 
 // ProblemFiles lists files that can't sync (at most most), sorted by path.
@@ -334,7 +335,7 @@ func (r *Root) ProblemFiles(most int) []ProblemFile {
 	var out []ProblemFile
 	for p, e := range r.ix.Entries {
 		if p != "" && e.Err != "" {
-			out = append(out, ProblemFile{Path: p, Why: e.Err})
+			out = append(out, ProblemFile{Path: p, Why: e.Err, Dir: e.Dir})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })

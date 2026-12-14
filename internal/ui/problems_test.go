@@ -41,11 +41,13 @@ func TestProblemsScreen(t *testing.T) {
 	dir := filepath.Join(bk, "A nice ride_[ProjectData]")
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "TrapSoul-Melodic 1 Cmaj 130?.WAV"), []byte("x"), 0o644)
+	os.MkdirAll(filepath.Join(bk, "Vocals."), 0o755)
+	os.WriteFile(filepath.Join(bk, "Vocals.", "take 1.wav"), []byte("v"), 0o644)
 	os.WriteFile(filepath.Join(dir, "ok.WAV"), []byte("y"), 0o644)
 	if err := a.AddWorkingFolder(acct, bk, vault.KindBackup); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "a problem", func() bool { r := a.Snapshot().Roots; return len(r) == 1 && r[0].Status.Problems == 1 })
+	waitUntil(t, "a problem", func() bool { r := a.Snapshot().Roots; return len(r) == 1 && r[0].Status.Problems == 2 })
 	u := New(a, "1.0")
 	u.mu.Lock()
 	u.Push(&problemsScreen{id: a.Snapshot().Roots[0].ID})
@@ -55,7 +57,7 @@ func TestProblemsScreen(t *testing.T) {
 		os.WriteFile(filepath.Join(s, "20-problems.png"), b, 0o644)
 	}
 	pf := a.Snapshot().Roots[0].ProblemFiles
-	if len(pf) != 1 || !strings.HasSuffix(pf[0].Path, "130?.WAV") || pf[0].Why != "Name not allowed in the cloud" {
+	if len(pf) != 2 || !strings.HasSuffix(pf[0].Path, "130?.WAV") || !strings.Contains(pf[0].Why, "it has a ? in it") {
 		t.Fatalf("problems: %+v", pf)
 	}
 	tap(u, 28+180, 800-64) // Try again: no harm for a bad name (it stays until renamed)

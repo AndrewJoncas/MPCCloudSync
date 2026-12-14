@@ -519,12 +519,20 @@ func (c *Client) Download(ctx context.Context, id string, offset int64, w io.Wri
 }
 
 // invalidName reports names OneDrive refuses (both personal and business rules).
-func invalidName(name string) bool {
-	if name == "" || name == "." || name == ".." || strings.TrimSpace(name) != name || strings.HasSuffix(name, ".") {
-		return true
+func invalidName(name string) bool { return nameProblem(name) != "" }
+
+// nameProblem says why OneDrive refuses a name (the same names Windows can't have), or "".
+func nameProblem(name string) string {
+	switch {
+	case name == "" || name == "." || name == "..":
+		return "it has no name"
+	case strings.TrimSpace(name) != name:
+		return "it starts or ends with a space"
+	case strings.HasSuffix(name, "."):
+		return "it ends with a dot"
 	}
-	if strings.ContainsAny(name, "\"*:<>?/\\|") {
-		return true
+	if i := strings.IndexAny(name, "\"*:<>?/\\|"); i >= 0 {
+		return "it has a " + string(name[i]) + " in it (not allowed: \" * : < > ? / \\ |)"
 	}
 	base := strings.ToUpper(name)
 	if i := strings.IndexByte(base, '.'); i >= 0 {
@@ -533,10 +541,19 @@ func invalidName(name string) bool {
 	switch base {
 	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
 		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-		return true
+		return base + " is a name Windows keeps for itself"
 	}
-	return strings.HasPrefix(name, "~$") || name == "desktop.ini" || strings.EqualFold(name, ".lock")
+	switch {
+	case strings.HasPrefix(name, "~$"):
+		return "names starting with ~$ are kept for Office's temporary files"
+	case strings.EqualFold(name, "desktop.ini"), strings.EqualFold(name, ".lock"):
+		return name + " is kept for OneDrive's own use"
+	}
+	return ""
 }
+
+// NameProblem says why OneDrive refuses a name, or "".
+func (c *Client) NameProblem(name string) string { return nameProblem(name) }
 
 // InvalidName is exported for the sync engine, which skips such files with a note instead of failing on them.
 func InvalidName(name string) bool { return invalidName(name) }

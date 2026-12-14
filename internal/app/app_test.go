@@ -475,7 +475,7 @@ func TestOneDriveFoldersGoInDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	defer func() { cancel(); a.Stop(); time.Sleep(300 * time.Millisecond) }()
 	a.Start(ctx)
 	a.SetStorageDrive(drive)
 	a.StartSignIn("onedrive")

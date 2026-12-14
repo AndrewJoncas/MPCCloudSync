@@ -51,6 +51,8 @@ type Provider interface {
 	HashFile(r io.Reader) (string, error)
 	// BadName reports a name the cloud refuses (such files stay on the MPC, marked).
 	BadName(name string) bool
+	// NameProblem says why the cloud refuses a name, in plain words ("" when it doesn't).
+	NameProblem(name string) string
 	Info(ctx context.Context) (AccountInfo, error)
 	RootItem(ctx context.Context) (Item, error)
 	Item(ctx context.Context, id string) (Item, error)
