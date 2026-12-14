@@ -71,14 +71,15 @@ type UI struct {
 	moved    bool
 	pressed  image.Rectangle
 
-	frame   []byte
-	version int64
-	cond    *sync.Cond
-	shown   bool
-	noted   bool // the update notice has been shown since the service started
-	lastOut time.Time
-	pageDir string
-	redraw  chan struct{}
+	frame      []byte
+	version    int64
+	cond       *sync.Cond
+	shown      bool
+	noted      bool // the update notice has been shown since the service started
+	toldUpdate bool // "updated to ..." has been said
+	lastOut    time.Time
+	pageDir    string
+	redraw     chan struct{}
 }
 
 type modal struct {
@@ -178,12 +179,22 @@ func (u *UI) Touch(kind string, x, y int) {
 			u.w, u.h = x, y
 			u.Invalidate()
 		}
+		// "size" comes every 2 s while the page is shown: after a restart (an update) no "enter" comes, and without
+		// this no new frame would be drawn, leaving the page stuck on its last picture
+		if !u.shown {
+			u.shown = true
+			u.Invalidate()
+		}
 	case "enter":
 		u.shown = true
 		u.Invalidate()
 	case "leave":
 		u.shown = false
 	case "down":
+		if !u.shown { // a touch means the page is shown, whatever came before
+			u.shown = true
+			u.Invalidate()
+		}
 		u.downAt, u.moved, u.dragging = p, false, nil
 		u.downHit = -1
 		for i := len(u.hits) - 1; i >= 0; i-- {
@@ -258,6 +269,10 @@ func (u *UI) renderLocked(s *app.Snapshot) []byte {
 	body := image.Rect(0, 84, u.w, u.h)
 	scr.Draw(u, c, body, s)
 	u.updateNotice(s)
+	if !u.toldUpdate && u.shown && s.UpdatedFrom != "" {
+		u.toldUpdate = true
+		u.Toast("Cloud Sync is updated to " + u.Version)
+	}
 	if s.Busy != "" {
 		u.busyBar(c, s)
 	}

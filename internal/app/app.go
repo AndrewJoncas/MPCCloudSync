@@ -90,27 +90,28 @@ type signIn struct {
 type App struct {
 	opt Options
 
-	mu        sync.Mutex
-	cfg       Config
-	accounts  map[string]*account
-	roots     map[string]*rootRT
-	waiting   map[string]vault.Spec // folders whose drive isn't connected
-	failed    map[string]failedRoot // folders that couldn't start: shown with why, and can still be removed
-	sign      *signIn
-	activity  []vault.Event
-	busy      string
-	busyDone  float64
-	fuseErr   string
-	changed   chan struct{}
-	ctx       context.Context
-	latest    *Latest      // the newest version, from the last update check
-	inst      *InstallView // Update now, while it runs
-	checking  bool         // Check now asked for a check
-	checkErr  string       // and it failed
-	instDir   string       // its working folder
-	checkedAt time.Time
-	pingedAt  time.Time // last install count sent
-	updWake   chan struct{}
+	mu          sync.Mutex
+	cfg         Config
+	accounts    map[string]*account
+	roots       map[string]*rootRT
+	waiting     map[string]vault.Spec // folders whose drive isn't connected
+	failed      map[string]failedRoot // folders that couldn't start: shown with why, and can still be removed
+	sign        *signIn
+	activity    []vault.Event
+	busy        string
+	busyDone    float64
+	fuseErr     string
+	changed     chan struct{}
+	ctx         context.Context
+	latest      *Latest      // the newest version, from the last update check
+	inst        *InstallView // Update now, while it runs
+	updatedFrom string       // set when this run is the first after an update
+	checking    bool         // Check now asked for a check
+	checkErr    string       // and it failed
+	instDir     string       // its working folder
+	checkedAt   time.Time
+	pingedAt    time.Time // last install count sent
+	updWake     chan struct{}
 }
 
 func New(opt Options) (*App, error) {
@@ -127,6 +128,18 @@ func New(opt Options) (*App, error) {
 	}
 	if a.cfg.DeviceName == "" {
 		a.cfg.DeviceName = device.Name()
+	}
+	if opt.Version != "" && a.cfg.LastVersion != opt.Version {
+		if a.cfg.LastVersion != "" || len(a.cfg.Roots) > 0 {
+			a.updatedFrom = a.cfg.LastVersion // an update (versions before 1.2.7 didn't record theirs)
+			if a.updatedFrom == "" {
+				a.updatedFrom = "an earlier version"
+			}
+		}
+		a.cfg.LastVersion = opt.Version
+		if _, err := os.Stat(filepath.Join(opt.Dir, "config.json")); err == nil {
+			a.saveConfig()
+		}
 	}
 	return a, nil
 }
@@ -784,6 +797,7 @@ type Snapshot struct {
 	Paused        bool
 	NamespaceNote string
 	Update        *UpdateView
+	UpdatedFrom   string // this run is the first after an update from this version
 }
 
 func (a *App) Snapshot() Snapshot {
@@ -791,7 +805,7 @@ func (a *App) Snapshot() Snapshot {
 	cfg := a.cfg
 	s := Snapshot{FreeUpDays: cfg.FreeUpDays, FUSEProblem: a.fuseErr,
 		Busy: a.busy, BusyDone: a.busyDone, DeviceName: cfg.DeviceName, Paused: cfg.Paused,
-		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != "", Update: a.updateView()}
+		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != "", Update: a.updateView(), UpdatedFrom: a.updatedFrom}
 	s.Activity = append(s.Activity, a.activity...)
 	labels := map[string]string{}
 	counts := map[string]int{}

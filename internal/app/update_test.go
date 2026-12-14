@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"sync"
@@ -189,4 +191,25 @@ func TestCheckNow(t *testing.T) {
 	mu.Unlock()
 	a.CheckUpdatesNow()
 	waitFor(t, "failed check", func() bool { u := a.Snapshot().Update; return !u.Checking && u.CheckErr != "" })
+}
+
+// The first run of a new version knows it was updated (and from which), once.
+func TestUpdatedFrom(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"last_version":"1.2.6","roots":[],"config_version":1}`), 0o600)
+	a, err := New(Options{Dir: dir, NoMount: true, Logf: t.Logf, Version: "1.2.7", StatsURL: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := a.Snapshot().UpdatedFrom; f != "1.2.6" {
+		t.Fatalf("updated from %q", f)
+	}
+	a, _ = New(Options{Dir: dir, NoMount: true, Logf: t.Logf, Version: "1.2.7", StatsURL: "-"})
+	if f := a.Snapshot().UpdatedFrom; f != "" {
+		t.Fatalf("second run says updated from %q", f)
+	}
+	a, _ = New(Options{Dir: t.TempDir(), NoMount: true, Logf: t.Logf, Version: "1.2.7", StatsURL: "-"})
+	if f := a.Snapshot().UpdatedFrom; f != "" {
+		t.Fatalf("a new install says updated from %q", f)
+	}
 }

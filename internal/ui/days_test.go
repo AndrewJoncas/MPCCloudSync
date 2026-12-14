@@ -89,3 +89,20 @@ func TestStopScreen(t *testing.T) {
 		t.Fatal("bring back ran without room")
 	}
 }
+
+// After Cloud Sync restarts (an update) while its page is open, no "enter" comes: the page host's "size" every 2 s
+// says the page is shown, so frames are drawn again instead of the page staying stuck.
+func TestShownAfterRestart(t *testing.T) {
+	a, err := app.New(app.Options{Dir: t.TempDir(), ClientID: "t", NoMount: true, Logf: t.Logf, StatsURL: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := New(a, "1.0")
+	u.Touch("size", 1280, 800)
+	u.mu.Lock()
+	shown := u.shown
+	u.mu.Unlock()
+	if !shown {
+		t.Fatal("not drawing for a page that is shown")
+	}
+}
