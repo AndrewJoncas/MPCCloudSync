@@ -98,7 +98,9 @@ const (
 	helpKeepAll = "Downloads every file of this folder to the MPC and never frees any up, so all of it works with no " +
 		"internet, for a gig say. It still syncs both ways. Turn it off to let unused files go back to the cloud only."
 	helpUpdates = "Once a day, Cloud Sync asks mpccloudsync.joncas.me for the newest version number. If there's a newer " +
-		"version, it says so here and once when the MPC starts. Nothing about you, your accounts or your files is sent. " +
+		"version, it says so here and once when the MPC starts. It also adds this MPC to an install count: a random " +
+		"number made on this MPC, the version and the type of chip, so the author can see how many MPCs run each version. " +
+		"Nothing about you, your accounts or your files is sent. Turn this off to stop both. " +
 		"Updating is up to you: run the install command again over SSH."
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +

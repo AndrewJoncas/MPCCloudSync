@@ -3,6 +3,10 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,7 +43,7 @@ func TestUpdateCheck(t *testing.T) {
 	fg.Start()
 	defer fg.Close()
 	a, err := New(Options{Dir: t.TempDir(), ClientID: "t", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true, Logf: t.Logf,
-		Version: "1.0.1", UpdateURL: srv.URL, UpdateFirst: time.Millisecond})
+		Version: "1.0.1", UpdateURL: srv.URL, StatsURL: "-", UpdateFirst: time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +70,7 @@ func TestUpdateCheck(t *testing.T) {
 	if u := a.Snapshot().Update; u.On || u.Newer != "" {
 		t.Fatalf("off: %+v", u)
 	}
-	b, err := New(Options{Dir: a.opt.Dir, NoMount: true, Logf: t.Logf, Version: "1.0.1", UpdateURL: srv.URL, UpdateFirst: time.Millisecond})
+	b, err := New(Options{Dir: a.opt.Dir, NoMount: true, Logf: t.Logf, Version: "1.0.1", UpdateURL: srv.URL, StatsURL: "-", UpdateFirst: time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,5 +93,67 @@ func TestUpdateCheck(t *testing.T) {
 	waitFor(t, "result", func() bool { u := b.Snapshot().Update; return u.On && !u.CheckedAt.IsZero() })
 	if u := b.Snapshot().Update; u.Newer != "" || len(u.Notices) != 0 {
 		t.Fatalf("up to date: %+v", u)
+	}
+}
+
+// The install count posts a random ID (kept across restarts), the version and the CPU into the form's fields, once a
+// day at most, and nothing while the update check is off.
+func TestInstallCount(t *testing.T) {
+	var mu sync.Mutex
+	var got []url.Values
+	stats := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/formResponse" || r.URL.RawQuery != "" {
+			http.Error(w, "bad", http.StatusBadRequest)
+			return
+		}
+		r.ParseForm()
+		mu.Lock()
+		got = append(got, r.PostForm)
+		mu.Unlock()
+		w.Write([]byte("Your response has been recorded."))
+	}))
+	defer stats.Close()
+	latest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"version":"1.2.0"}`)) }))
+	defer latest.Close()
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(got) }
+	dir := t.TempDir()
+	start := func() *App {
+		a, err := New(Options{Dir: dir, NoMount: true, Logf: t.Logf, Version: "1.2.0", UpdateURL: latest.URL,
+			StatsURL: stats.URL + "/formResponse?entry.1={id}&entry.2={v}&entry.3={a}", UpdateFirst: time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Start(t.Context())
+		return a
+	}
+	a := start()
+	waitFor(t, "first count", func() bool { return count() == 1 })
+	mu.Lock()
+	q := got[0]
+	mu.Unlock()
+	id := q.Get("entry.1")
+	if ok, _ := regexp.MatchString(`^[0-9a-f]{32}$`, id); !ok || q.Get("entry.2") != "1.2.0" || q.Get("entry.3") != runtime.GOARCH || len(q) != 3 {
+		t.Fatalf("sent %v", q)
+	}
+	// a second check the same day doesn't count again
+	a.updWake <- struct{}{}
+	time.Sleep(200 * time.Millisecond)
+	if count() != 1 {
+		t.Fatalf("counted %d times", count())
+	}
+	// a restart keeps the ID
+	b := start()
+	waitFor(t, "count after restart", func() bool { return count() == 2 })
+	mu.Lock()
+	if got[1].Get("entry.1") != id {
+		t.Fatalf("new id after restart: %s vs %s", got[1].Get("entry.1"), id)
+	}
+	mu.Unlock()
+	// off: nothing is sent
+	b.SetCheckUpdates(false)
+	start()
+	time.Sleep(200 * time.Millisecond)
+	if count() != 2 {
+		t.Fatal("counted while off")
 	}
 }

@@ -47,6 +47,7 @@ type Options struct {
 	Version      string        // this build; no version (tests) means no update check
 	UpdateURL    string        // default DefaultUpdateURL
 	UpdateFirst  time.Duration // first update check this long after start (default 20 s, for the network to come up)
+	StatsURL     string        // where the install count goes (default DefaultStatsURL; "-" for none)
 }
 
 type account struct {
@@ -98,6 +99,7 @@ type App struct {
 	ctx       context.Context
 	latest    *Latest // the newest version, from the last update check
 	checkedAt time.Time
+	pingedAt  time.Time // last install count sent
 	updWake   chan struct{}
 }
 

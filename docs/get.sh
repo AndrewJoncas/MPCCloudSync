@@ -6,10 +6,10 @@
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
 # Options are passed to the installer: -y (don't ask), -n (don't restart MPC).
 set -e
-VERSION=1.1.0
+VERSION=1.2.0
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=acc09be0f885afae5ecffd955f4ac5d021d6d274dc8068a6369e0b9cc13ca18e
-SHA_aarch64=7db473c014d09acf5e5154d4d3deb6ac8fe3f9de45ea5543aa75c2338482a5da
+SHA_armv7=b9675e436d42a807d5a93db3d026281841041cb530c1188edba987da2272d386
+SHA_aarch64=7d418507f69d7e26bacf9bc8468230cdbba063088e7ba7d766b3f3275e859c51
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 

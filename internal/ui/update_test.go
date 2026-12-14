@@ -27,7 +27,7 @@ func TestUpdateNotice(t *testing.T) {
 	}
 	defer func() { device.DrivesHook = nil }()
 	a, err := app.New(app.Options{Dir: t.TempDir(), ClientID: "t", NoMount: true, Logf: t.Logf, Version: "1.0.1",
-		UpdateURL: srv.URL, UpdateFirst: time.Millisecond, MountRoot: func(string) string { return ssd }})
+		UpdateURL: srv.URL, StatsURL: "-", UpdateFirst: time.Millisecond, MountRoot: func(string) string { return ssd }})
 	if err != nil {
 		t.Fatal(err)
 	}

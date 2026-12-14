@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +17,12 @@ import (
 
 // DefaultUpdateURL is where the newest version is published (docs/latest.json on the website).
 const DefaultUpdateURL = "https://mpccloudsync.joncas.me/latest.json"
+
+// DefaultStatsURL counts installs: a Google Form (owned by mpccloudsync@joncas.me) whose answers go to a Google Sheet.
+// It gets the random install ID, the version and the CPU, nothing else. {id}, {v} and {a} are filled in, and the
+// query is posted as the form's fields.
+var DefaultStatsURL = "https://docs.google.com/forms/d/e/1FAIpQLSfyinVt2TYuZW4xF1Q_OiBPSJWb0GEGQeNVAJ-PpDgBjkSvaA/formResponse" +
+	"?entry.1980783528={id}&entry.96078816={v}&entry.863413972={a}"
 
 // Latest is docs/latest.json: the newest version, what's new in it, and notices for older installs.
 type Latest struct {
@@ -93,6 +103,7 @@ func (a *App) checkUpdates(ctx context.Context) {
 			wait = 24 * time.Hour
 			continue
 		}
+		a.countInstall(ctx)
 		l, err := a.fetchLatest(ctx, url)
 		if err != nil {
 			a.logf("update check: %v", err)
@@ -165,4 +176,70 @@ func parts(v string) []int {
 		out = append(out, n)
 	}
 	return out
+}
+
+// countInstall sends this install's random ID, version and CPU, at most once a day and only while the update check
+// is on. Best effort: a failure is logged and tried again at the next check.
+func (a *App) countInstall(ctx context.Context) {
+	u := a.opt.StatsURL
+	if u == "" {
+		u = DefaultStatsURL
+	}
+	if u == "" || u == "-" {
+		return
+	}
+	a.mu.Lock()
+	if !a.pingedAt.IsZero() && time.Since(a.pingedAt) < 20*time.Hour {
+		a.mu.Unlock()
+		return
+	}
+	if a.cfg.InstallID == "" {
+		b := make([]byte, 16)
+		if _, err := rand.Read(b); err != nil {
+			a.mu.Unlock()
+			return
+		}
+		a.cfg.InstallID = hex.EncodeToString(b)
+		if err := a.saveConfig(); err != nil {
+			a.logf("install id: %v", err)
+		}
+	}
+	id := a.cfg.InstallID
+	a.mu.Unlock()
+	base, query, _ := strings.Cut(u, "?")
+	form, err := url.ParseQuery(query)
+	if err != nil {
+		return
+	}
+	fill := map[string]string{"{id}": id, "{v}": a.opt.Version, "{a}": runtime.GOARCH}
+	for k, vs := range form {
+		for i, v := range vs {
+			if f, ok := fill[v]; ok {
+				vs[i] = f
+			}
+		}
+		form[k] = vs
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base, strings.NewReader(form.Encode()))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "MPCCloudSync/"+a.opt.Version)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.logf("install count: %v", err)
+		return
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		a.logf("install count: %s", resp.Status)
+		return
+	}
+	a.mu.Lock()
+	a.pingedAt = time.Now()
+	a.mu.Unlock()
 }

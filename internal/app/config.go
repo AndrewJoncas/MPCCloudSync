@@ -19,7 +19,8 @@ type Config struct {
 	DeviceName    string       `json:"device_name,omitempty"`
 	FreeUpDays    int          `json:"free_up_days"` // default for roots with -1; 0 = never
 	Paused        bool         `json:"paused,omitempty"`
-	NoUpdateCheck bool         `json:"no_update_check,omitempty"` // the update check is on unless this is set
+	NoUpdateCheck bool         `json:"no_update_check,omitempty"` // the update check (and install count) is on unless this is set
+	InstallID     string       `json:"install_id,omitempty"`      // random, made on first use: counts this install, nothing else
 	Roots         []vault.Spec `json:"roots"`
 	ConfigVersion int          `json:"config_version"`
 }
