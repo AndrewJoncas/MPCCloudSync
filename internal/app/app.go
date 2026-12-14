@@ -44,6 +44,9 @@ type Options struct {
 	Logf         func(string, ...any)
 	NSHelper     string        // mpccloudsync-nsmount, for an MPC in its own mount namespace
 	DriveEvery   time.Duration // how often to look for drives that came back (default 10 s)
+	Version      string        // this build; no version (tests) means no update check
+	UpdateURL    string        // default DefaultUpdateURL
+	UpdateFirst  time.Duration // first update check this long after start (default 20 s, for the network to come up)
 }
 
 type account struct {
@@ -81,18 +84,21 @@ type signIn struct {
 type App struct {
 	opt Options
 
-	mu       sync.Mutex
-	cfg      Config
-	accounts map[string]*account
-	roots    map[string]*rootRT
-	waiting  map[string]vault.Spec // folders whose drive isn't connected
-	sign     *signIn
-	activity []vault.Event
-	busy     string
-	busyDone float64
-	fuseErr  string
-	changed  chan struct{}
-	ctx      context.Context
+	mu        sync.Mutex
+	cfg       Config
+	accounts  map[string]*account
+	roots     map[string]*rootRT
+	waiting   map[string]vault.Spec // folders whose drive isn't connected
+	sign      *signIn
+	activity  []vault.Event
+	busy      string
+	busyDone  float64
+	fuseErr   string
+	changed   chan struct{}
+	ctx       context.Context
+	latest    *Latest // the newest version, from the last update check
+	checkedAt time.Time
+	updWake   chan struct{}
 }
 
 func New(opt Options) (*App, error) {
@@ -103,7 +109,7 @@ func New(opt Options) (*App, error) {
 		opt.Logf = log.Printf
 	}
 	a := &App{opt: opt, cfg: defaultConfig(), accounts: map[string]*account{}, roots: map[string]*rootRT{},
-		waiting: map[string]vault.Spec{}, changed: make(chan struct{}, 1)}
+		waiting: map[string]vault.Spec{}, changed: make(chan struct{}, 1), updWake: make(chan struct{}, 1)}
 	if err := loadJSON(filepath.Join(opt.Dir, "config.json"), &a.cfg); err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("config.json: %w", err)
 	}
@@ -211,6 +217,12 @@ func (a *App) Start(ctx context.Context) error {
 	}
 	if !a.opt.NoMount {
 		go a.watchMPC(ctx)
+	}
+	if a.opt.Version != "" {
+		if a.opt.UpdateFirst == 0 {
+			a.opt.UpdateFirst = 20 * time.Second
+		}
+		go a.checkUpdates(ctx)
 	}
 	go a.watchDrives(ctx)
 	go func() {
@@ -747,6 +759,7 @@ type Snapshot struct {
 	DeviceName    string
 	Paused        bool
 	NamespaceNote string
+	Update        *UpdateView
 }
 
 func (a *App) Snapshot() Snapshot {
@@ -754,7 +767,7 @@ func (a *App) Snapshot() Snapshot {
 	cfg := a.cfg
 	s := Snapshot{FreeUpDays: cfg.FreeUpDays, FUSEProblem: a.fuseErr,
 		Busy: a.busy, BusyDone: a.busyDone, DeviceName: cfg.DeviceName, Paused: cfg.Paused,
-		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != ""}
+		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != "", Update: a.updateView()}
 	s.Activity = append(s.Activity, a.activity...)
 	labels := map[string]string{}
 	counts := map[string]int{}

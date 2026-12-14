@@ -1,6 +1,6 @@
 // Package firmware tells whether this MPC runs a build the Cloud Sync tile works on: the MPC program's GNU
 // build-id must be one the mode slot shim has a profile for (shim/profiles_*.h). Any other build gets no tile,
-// and MPCCloudSync doesn't run there.
+// and MPC Cloud Sync doesn't run there.
 package firmware
 
 import (
@@ -22,7 +22,7 @@ var Known = map[string]string{
 }
 
 // Need is what to tell someone whose firmware isn't supported.
-const Need = "MPCCloudSync needs MPC OS 3.10.1, the version with the app tiles in MENU"
+const Need = "MPC Cloud Sync needs MPC OS 3.10.1, the version with the app tiles in MENU"
 
 // Check finds the MPC program and says whether its build is supported, and which it is.
 func Check() (ok bool, label string, err error) {

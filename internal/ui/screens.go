@@ -35,7 +35,9 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 		a := a
 		r := image.Rect(lx, y, lx+lw, y+132)
 		c.RoundRect(r, 16, cPanel)
-		c.iconCloud(r.Min.X+44, r.Min.Y+46, 44, cAccent)
+		if !c.brand(a.Provider, r.Min.X+44, r.Min.Y+46, 50) {
+			c.iconCloud(r.Min.X+44, r.Min.Y+46, 44, cAccent)
+		}
 		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+14, r.Max.X-16, r.Min.Y+50), a.Label, 26, true, cText)
 		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+48, r.Max.X-16, r.Min.Y+76), a.Email, 20, false, cDim)
 		st, col := accountState(a)
@@ -249,13 +251,13 @@ func (p *providerScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 	r1 := image.Rect(28, body.Min.Y+40, 28+w, body.Min.Y+340)
 	r2 := image.Rect(56+w, body.Min.Y+40, 56+2*w, body.Min.Y+340)
 	c.RoundRect(r1, 20, cPanel)
-	c.iconCloud(r1.Min.X+w/2, r1.Min.Y+100, 110, cAccent)
+	c.brand("onedrive", r1.Min.X+w/2, r1.Min.Y+96, 130)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+170, r1.Max.X, r1.Min.Y+220), "OneDrive", 36, true, cText)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+222, r1.Max.X, r1.Min.Y+260), "Personal, work or school", 22, false, cDim)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+256, r1.Max.X, r1.Min.Y+290), "Cloud folders and MPC folders", 20, false, cFaint)
 	u.onTap(r1, func() { u.Pop(); u.Push(&signInScreen{provider: "onedrive"}) })
 	c.RoundRect(r2, 20, cPanel)
-	c.iconCloud(r2.Min.X+w/2, r2.Min.Y+100, 110, cGood)
+	c.brand("gdrive", r2.Min.X+w/2, r2.Min.Y+96, 110)
 	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+170, r2.Max.X, r2.Min.Y+220), "Google Drive", 36, true, cText)
 	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+222, r2.Max.X, r2.Min.Y+260), "Any Google account", 22, false, cDim)
 	c.TextCenter(image.Rect(r2.Min.X, r2.Min.Y+256, r2.Max.X, r2.Min.Y+290), "MPC folders (backed up or cloud-backed)", 20, false, cFaint)
@@ -354,7 +356,7 @@ func (si *signInScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	c.Text(x, y, "3", 30, true, cAccent)
 	step3 := "Sign in with your Microsoft account (personal, work or school) and allow access to your files."
 	if si.provider == "gdrive" {
-		step3 = "Sign in with your Google account and allow access to the files MPCCloudSync creates."
+		step3 = "Sign in with your Google account and allow access to the files MPC Cloud Sync creates."
 	}
 	y = c.Paragraph(x+40, y, w-40, step3, 26, false, cText, 36)
 	left := v.ExpiresIn.Round(time.Second)
@@ -403,7 +405,9 @@ func (a *accountScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 	}
 	r := image.Rect(28, body.Min.Y+28, u.w-28, body.Min.Y+200)
 	c.RoundRect(r, 18, cPanel)
-	c.iconCloud(r.Min.X+80, r.Min.Y+80, 90, cAccent)
+	if !c.brand(acc.Provider, r.Min.X+80, r.Min.Y+80, 100) {
+		c.iconCloud(r.Min.X+80, r.Min.Y+80, 90, cAccent)
+	}
 	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+24, r.Max.X-30, r.Min.Y+70), acc.Label, 34, true, cText)
 	c.TextIn(image.Rect(r.Min.X+160, r.Min.Y+72, r.Max.X-30, r.Min.Y+106), acc.Name+" · "+acc.Email, 24, false, cDim)
 	st, col := accountState(*acc)
@@ -910,6 +914,25 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
 	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
 	y += 108
+	upd := s.Update
+	if upd == nil {
+		upd = &app.UpdateView{}
+	}
+	updSub := "Off"
+	switch {
+	case !upd.On:
+	case upd.Newer != "":
+		updSub = "Version " + upd.Newer + " is available"
+	case !upd.CheckedAt.IsZero():
+		updSub = "Up to date"
+	default:
+		updSub = "On"
+	}
+	u.toggle(c, image.Rect(x0, y, x1, y+96), "Check for updates", updSub, upd.On, func(on bool) {
+		u.Do(func() error { return u.App.SetCheckUpdates(on) }, "")
+	})
+	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Check for updates", "x", "Check for updates", helpUpdates)
+	y += 108
 	u.row(c, image.Rect(x0, y, x1, y+96), "Recent activity", "Downloads, uploads, conflicts and problems", "", nil, func() { u.Push(&activityScreen{}) })
 	y += 108
 
@@ -920,6 +943,12 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	yy := r.Min.Y + 50
 	c.Text(r.Min.X+28, yy, "Cloud Sync "+u.Version, 26, true, cText)
 	yy += 38
+	if upd.Newer != "" {
+		c.Text(r.Min.X+28, yy, "Update available: "+upd.Newer, 22, true, cAccent)
+		yy += 30
+		yy = c.Paragraph(r.Min.X+28, yy, r.Dx()-56, "Run the install command again over SSH (mpccloudsync.joncas.me/setup.html).", 20, false, cDim, 28)
+		yy += 8
+	}
 	c.Text(r.Min.X+28, yy, "This MPC: "+s.DeviceName, 22, false, cDim)
 	yy += 34
 	appID := "App ID set up"

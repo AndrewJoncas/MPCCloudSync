@@ -1,4 +1,4 @@
-# Third-party software in MPCCloudSync
+# Third-party software in MPC Cloud Sync
 
 | Component | Licence | Use |
 |---|---|---|
@@ -11,3 +11,12 @@
 | QuickXorHash test vectors, from [rclone](https://github.com/rclone/rclone) | MIT | `internal/qxhash` tests only |
 
 The Go dependencies' sources are in `vendor/`, each with its own licence file.
+
+## Trademarks
+
+The OneDrive and Google Drive icons come from Wikimedia Commons
+([OneDrive](https://commons.wikimedia.org/wiki/File:Microsoft_OneDrive_Icon_(2025_-_present).svg),
+[Google Drive](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_(2026).svg)), where they are public domain as
+artwork. OneDrive is a trademark of Microsoft, and Google Drive is a trademark of Google. They are shown only to say
+which service an account is. MPC Cloud Sync isn't made by, endorsed by or affiliated with Microsoft, Google, Akai
+Professional or inMusic. MPC is a trademark of inMusic Brands.

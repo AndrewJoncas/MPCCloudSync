@@ -97,6 +97,9 @@ const (
 		"download on big files). Never keeps everything on the MPC."
 	helpKeepAll = "Downloads every file of this folder to the MPC and never frees any up, so all of it works with no " +
 		"internet, for a gig say. It still syncs both ways. Turn it off to let unused files go back to the cloud only."
+	helpUpdates = "Once a day, Cloud Sync asks mpccloudsync.joncas.me for the newest version number. If there's a newer " +
+		"version, it says so here and once when the MPC starts. Nothing about you, your accounts or your files is sent. " +
+		"Updating is up to you: run the install command again over SSH."
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +
 		"no cloud folders are set up."
@@ -182,6 +185,7 @@ func (st *settingsScreen) Help() []helpTopic {
 	return []helpTopic{
 		{"Drive for cloud files", helpDrive},
 		{"Free up after", helpFreeUp + " This is the default; each folder can have its own."},
+		{"Check for updates", helpUpdates},
 		{"App ID", "The Microsoft and Google app registrations Cloud Sync signs in through. They are built in; SETUP.md (on GitHub) explains how to use your own."},
 	}
 }
@@ -191,4 +195,33 @@ func (a *activityScreen) Help() []helpTopic {
 		{"Recent activity", "The latest downloads, uploads, conflicts and problems, newest first. Blue arrows are downloads, green ones uploads."},
 		{"Conflicts", helpConflicts},
 	}
+}
+
+// updateNotice shows, once after the service starts and only on the home screen while someone is looking, that a
+// newer version is out (and any notice published for this version).
+func (u *UI) updateNotice(s *app.Snapshot) {
+	up := s.Update
+	if u.noted || !u.shown || u.modal != nil || up == nil || (up.Newer == "" && len(up.Notices) == 0) {
+		return
+	}
+	if _, home := u.top().(*homeScreen); !home {
+		return
+	}
+	u.noted = true
+	title, text := "A message about Cloud Sync", ""
+	if up.Newer != "" {
+		title = "Update available"
+		text = "Cloud Sync " + up.Newer + " is out (this MPC has " + up.Current + "). "
+		if up.Message != "" {
+			text += up.Message + " "
+		}
+		text += "To update, run the install command again over SSH: see mpccloudsync.joncas.me/setup.html."
+	}
+	for _, n := range up.Notices {
+		if text != "" {
+			text += "\n\n"
+		}
+		text += n
+	}
+	u.modal = &modal{title: title, text: text + "\n\nYou can turn update checks off in Settings.", yes: "Got it"}
 }

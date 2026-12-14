@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MPCCloudSync: OneDrive and Google Drive on your Akai MPC</title><meta name="description" content="A free add-in that puts your OneDrive in the Akai MPC&#x27;s browser and backs up your MPC folders to OneDrive or Google Drive.">
+<title>MPC Cloud Sync: OneDrive and Google Drive on your Akai MPC</title><meta name="description" content="A free add-in that puts your OneDrive in the Akai MPC&#x27;s browser and backs up your MPC folders to OneDrive or Google Drive.">
 <link rel="icon" href="assets/favicon.png"><link rel="stylesheet" href="assets/site.css"></head>
-<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPCCloudSync</a><nav><a href="index.html" class=on>Home</a><a href="setup.html">Setup</a><a href="manual.html">User manual</a><a href="privacy.html">Privacy</a><a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a></nav></div></header>
+<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPC Cloud Sync</a><nav><a href="index.html" class=on>Home</a><a href="setup.html">Setup</a><a href="manual.html">User manual</a><a href="privacy.html">Privacy</a><a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a></nav></div></header>
 <main>
 <div class="hero">
-  <img src="assets/logo.png" alt="MPCCloudSync logo">
+  <img src="assets/logo.png" alt="MPC Cloud Sync logo">
   <div>
     <h1>Your cloud storage, right in the MPC's browser</h1>
-    <p class="lead">MPCCloudSync is a free add-in for Akai MPC standalone hardware. It puts your OneDrive folders in the MPC's own browser and keeps your projects and samples backed up to OneDrive or Google Drive. On the MPC it's the <b>Cloud Sync</b> tile in MENU.</p>
+    <p class="lead">MPC Cloud Sync is a free add-in for Akai MPC standalone hardware. It puts your OneDrive folders in the MPC's own browser and keeps your projects and samples backed up to OneDrive or Google Drive. On the MPC it's the <b>Cloud Sync</b> tile in MENU.</p>
     <a class="btn" href="setup.html">Set it up</a><a class="btn alt" href="https://github.com/AndrewJoncas/MPCCloudSync/releases/latest">Download</a><a class="btn alt" href="manual.html">User manual</a>
   </div>
 </div>
@@ -20,7 +20,7 @@
   <div class="card"><h3>Your MPC folders, backed up</h3><p>Choose folders on an SD card or USB drive, like Projects or Samples. Every change is copied to OneDrive or Google Drive, so a lost or dead card isn't a lost album.</p></div>
   <div class="card"><h3>Free up space by itself</h3><p>Optionally, files you haven't opened in a while are kept in the cloud only, and come back the moment you open them.</p></div>
   <div class="card"><h3>Sign in with a QR code</h3><p>No typing passwords on the MPC's screen: scan the code with your phone and approve. Your password never touches the MPC.</p></div>
-  <div class="card"><h3>Nothing in between</h3><p>Files go straight between your MPC and Microsoft or Google. There's no MPCCloudSync server, account or subscription.</p></div>
+  <div class="card"><h3>Nothing in between</h3><p>Files go straight between your MPC and Microsoft or Google. There's no MPC Cloud Sync server, account or subscription.</p></div>
   <div class="card"><h3>Free and open source</h3><p>MIT licensed, with the full source on <a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a>.</p></div>
 </div>
 
@@ -28,19 +28,24 @@
 <ul>
   <li>An Akai MPC standalone (first or second generation) on MPC OS 3.10.1, the version with app tiles in MENU. Other versions aren't supported: the installer checks.</li>
   <li>SSH access to the MPC, set up with the <a href="https://github.com/open-mpc">open-mpc</a> tools.</li>
-  <li>An SD card or USB drive in the MPC. MPCCloudSync never uses the MPC's internal drive.</li>
+  <li>An SD card or USB drive in the MPC. MPC Cloud Sync never uses the MPC's internal drive.</li>
   <li>A Microsoft account (personal, work or school) for OneDrive, or a Google account for Google Drive.</li>
 </ul>
 
+<h2>Install</h2>
+<p>Connect to the MPC with SSH and paste this. It checks your MPC, downloads the right version and installs it. The <a href="setup.html">setup guide</a> has the details.</p>
+<pre><code>wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh &amp;&amp; sh /tmp/get.sh</code></pre>
+
 <h2>OneDrive and Google Drive</h2>
 <table>
-  <tr><th></th><th>OneDrive</th><th>Google Drive</th></tr>
+  <tr><th></th><th><img class="brand" src="assets/onedrive.png" alt="">OneDrive</th><th><img class="brand" src="assets/gdrive.png" alt="">Google Drive</th></tr>
   <tr><td>Back up MPC folders</td><td>Yes</td><td>Yes</td></tr>
   <tr><td>Cloud-backed MPC folders (free up space)</td><td>Yes</td><td>Yes</td></tr>
   <tr><td>Existing cloud folders in the MPC's browser</td><td>Yes</td><td>Not yet</td></tr>
 </table>
-<p>Google only lets an app like this one, which signs in with a code on another device, see the files it created itself. So with Google Drive, MPCCloudSync can back up and sync your MPC folders, but it can't show folders that were already in your Drive. That's coming in a later version.</p>
+<p>Google only lets an app like this one, which signs in with a code on another device, see the files it created itself. So with Google Drive, MPC Cloud Sync can back up and sync your MPC folders, but it can't show folders that were already in your Drive. That's coming in a later version.</p>
 
 </main>
-<footer><div>MPCCloudSync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Questions and problems</a></div></footer>
+<footer><div>MPC Cloud Sync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Questions and problems</a></div></footer>
+<script src="assets/copy.js" defer></script>
 </body></html>

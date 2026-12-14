@@ -37,3 +37,9 @@ footer div{max-width:920px;margin:0 auto;padding:18px 20px}
 details { margin: 1em 0 1.5em; }
 details summary { cursor: pointer; color: var(--muted, #9aa0aa); }
 details[open] summary { margin-bottom: .5em; }
+img.brand { height: 1.25em; width: auto; vertical-align: -0.28em; margin-right: .3em; }
+h2 img.brand { height: 1em; vertical-align: -0.12em; }
+pre { position: relative; padding-right: 84px; }
+pre .copy { position: absolute; top: 8px; right: 8px; font: 600 13px/1 system-ui, sans-serif; color: inherit;
+  background: var(--line); border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+pre .copy:hover { filter: brightness(1.25); }

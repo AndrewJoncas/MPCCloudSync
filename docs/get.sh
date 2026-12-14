@@ -1,15 +1,15 @@
 #!/bin/sh
-# MPCCloudSync one-line installer. On the MPC, as root over SSH:
+# MPC Cloud Sync one-line installer. On the MPC, as root over SSH:
 #   wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
 # Picks the right download for this MPC, checks its SHA-256 and that the MPC runs 3.10.1 (the version with the
 # app tiles in MENU), runs its installer (which restarts MPC), then
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
 # Options are passed to the installer: -y (don't ask), -n (don't restart MPC).
 set -e
-VERSION=1.0.1
+VERSION=1.1.0
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=8102f517bcdc4161024fcb40106fea9b2ac8ae44370d2ec727537288da869341
-SHA_aarch64=92b2e5e626b0b06ede1f3ce28f87ae5feab3d104cca69b8d45362a61584d2f5c
+SHA_armv7=3d1c9fd93e349640afec18830cf590f8a890c2664218971a8e146b59d591b507
+SHA_aarch64=c5f3e647af6f93d92d96190775280bda980b7f6a62a2641902b49c1322455ac2
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
@@ -29,7 +29,7 @@ fetch() {
 W=$(mktemp -d /tmp/mpccloudsync.XXXXXX)
 trap 'rm -rf "$W"' EXIT
 Z=MPCCloudSync-$VERSION-mpc-$A.zip
-echo "Downloading MPCCloudSync $VERSION ($A)..."
+echo "Downloading MPC Cloud Sync $VERSION ($A)..."
 fetch "$REPO/releases/download/v$VERSION/$Z" "$W/$Z" || die "download failed (is the MPC online?)"
 [ "$(sha256sum "$W/$Z" | cut -d' ' -f1)" = "$SHA" ] || die "the download doesn't match its checksum; nothing was installed"
 echo "Checksum OK."

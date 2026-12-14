@@ -70,7 +70,7 @@ func main() {
 		}
 	}
 
-	opt := app.Options{Dir: *dir, ClientID: clientID, GoogleID: googleID, GoogleSecret: googleSecret, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
+	opt := app.Options{Dir: *dir, ClientID: clientID, GoogleID: googleID, GoogleSecret: googleSecret, Version: version, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
 	if *demo {
 		fg := fakegraph.New()
 		fg.PendingPolls = 4
@@ -78,6 +78,7 @@ func main() {
 		base := fg.Start()
 		demoContent(fg)
 		opt.Authority, opt.Graph, opt.ClientID = base, base+"/v1.0", "demo"
+		opt.Version = "" // no update check in the demo
 		log.Printf("demo mode: fake OneDrive at %s", base)
 	}
 	a, err := app.New(opt)

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set up MPCCloudSync</title><meta name="description" content="Install MPCCloudSync on your Akai MPC in a few minutes.">
+<title>Set up MPC Cloud Sync</title><meta name="description" content="Install MPC Cloud Sync on your Akai MPC in a few minutes.">
 <link rel="icon" href="assets/favicon.png"><link rel="stylesheet" href="assets/site.css"></head>
-<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPCCloudSync</a><nav><a href="index.html">Home</a><a href="setup.html" class=on>Setup</a><a href="manual.html">User manual</a><a href="privacy.html">Privacy</a><a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a></nav></div></header>
+<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPC Cloud Sync</a><nav><a href="index.html">Home</a><a href="setup.html" class=on>Setup</a><a href="manual.html">User manual</a><a href="privacy.html">Privacy</a><a href="https://github.com/AndrewJoncas/MPCCloudSync">GitHub</a></nav></div></header>
 <main>
-<h1>Set up MPCCloudSync</h1>
+<h1>Set up MPC Cloud Sync</h1>
 <p class="lead">About five minutes, once. You'll paste one command into an SSH window on the MPC, then finish on the MPC's screen.</p>
 
 <div class="note"><b>Before you start:</b> you need MPC OS 3.10.1 (the version with app tiles in MENU), SSH access to your MPC (set up with the <a href="https://github.com/open-mpc">open-mpc</a> tools), the MPC connected to the internet, and an SD card or USB drive in the MPC. Save any open project: the MPC restarts during the install.</div>
@@ -24,10 +24,10 @@
 <summary>MPC not on the internet? Install from your computer instead.</summary>
 <ol class="steps">
   <li>On the MPC, run <code>uname -m</code>. <code>armv7l</code> means a first-generation MPC: use the <b>armv7</b> download. <code>aarch64</code> means a second-generation MPC: use the <b>aarch64</b> download.</li>
-  <li>Get <code>MPCCloudSync-1.0.1-mpc-armv7.zip</code> or <code>MPCCloudSync-1.0.1-mpc-aarch64.zip</code> from the <a href="https://github.com/AndrewJoncas/MPCCloudSync/releases/latest">latest release</a> and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
+  <li>Get <code>MPCCloudSync-1.1.0-mpc-armv7.zip</code> or <code>MPCCloudSync-1.1.0-mpc-aarch64.zip</code> from the <a href="https://github.com/AndrewJoncas/MPCCloudSync/releases/latest">latest release</a> and unzip it (on Windows: right-click it, then <i>Extract All</i>).</li>
   <li>In PowerShell (Windows) or Terminal (Mac), in the folder you unzipped into, run this with your MPC's IP address:
-<pre><code>scp -O -r MPCCloudSync-1.0.1 root@YOUR-MPC-IP:/tmp/</code></pre></li>
-  <li>In your SSH window on the MPC, run <code>sh /tmp/MPCCloudSync-1.0.1/install.sh</code>.</li>
+<pre><code>scp -O -r MPCCloudSync-1.1.0 root@YOUR-MPC-IP:/tmp/</code></pre></li>
+  <li>In your SSH window on the MPC, run <code>sh /tmp/MPCCloudSync-1.1.0/install.sh</code>.</li>
 </ol>
 </details>
 
@@ -35,7 +35,7 @@
 <ol class="steps">
   <li><b>Open it.</b> On the MPC, press MENU and tap <b>Cloud Sync</b>.</li>
   <li><b>Pick a drive.</b> The first time, it asks which SD card or USB drive should hold your cloud files. Pick the one with the most free space.</li>
-  <li><b>Add an account.</b> Tap <b>Add account</b>, choose OneDrive or Google Drive, and scan the QR code with your phone. Sign in on your phone and approve. The MPC shows your account a few seconds later.</li>
+  <li><b>Add an account.</b> Tap <b>Add account</b>, choose <img class="brand" src="assets/onedrive.png" alt="">OneDrive or <img class="brand" src="assets/gdrive.png" alt="">Google Drive, and scan the QR code with your phone. Sign in on your phone and approve. The MPC shows your account a few seconds later.</li>
   <li><b>Choose what to sync.</b>
     <ul>
       <li><b>+ Cloud folder</b> (OneDrive): pick a OneDrive folder. It appears in the MPC's browser under <i>your drive › Cloud</i>.</li>
@@ -54,5 +54,6 @@
 <pre><code>sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh</code></pre>
 
 </main>
-<footer><div>MPCCloudSync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Questions and problems</a></div></footer>
+<footer><div>MPC Cloud Sync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AndrewJoncas/MPCCloudSync/issues">Questions and problems</a></div></footer>
+<script src="assets/copy.js" defer></script>
 </body></html>

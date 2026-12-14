@@ -1,5 +1,5 @@
 // Package fakegdrive is an in-memory stand-in for Google's device sign-in and the parts of the Drive API v3 that
-// MPCCloudSync uses, for tests and the demo.
+// MPC Cloud Sync uses, for tests and the demo.
 package fakegdrive
 
 import (

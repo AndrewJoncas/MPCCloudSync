@@ -38,7 +38,7 @@ func Google(clientID, secret, scopes string) *Config {
 		DeviceURL: "https://oauth2.googleapis.com/device/code", TokenURL: "https://oauth2.googleapis.com/token"}
 }
 
-// GoogleScopes: the files MPCCloudSync creates, and who the account is.
+// GoogleScopes: the files MPC Cloud Sync creates, and who the account is.
 const GoogleScopes = "https://www.googleapis.com/auth/drive.file openid email profile"
 
 func (c *Config) authority() string {

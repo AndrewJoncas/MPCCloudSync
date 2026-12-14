@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the MPCCloudSync addin zips.
+# Build the MPC Cloud Sync addin zips.
 #   ./build.sh [VERSION]            -> dist/MPCCloudSync-<VERSION>-mpc-armv7.zip (Gen1 MPC, Force) and ...-aarch64.zip (Gen2)
 # Environment:
 #   MPCCLOUDSYNC_MS_CLIENT_ID           Microsoft app (client) ID, built in (SETUP.md); config.json's client_id overrides it
@@ -11,7 +11,7 @@
 # gcc-aarch64-linux-gnu), python3. Go dependencies are vendored (vendor/), so no network is needed.
 set -eu
 cd "$(dirname "$0")"
-VERSION=${1:-1.0.1}
+VERSION=${1:-1.1.0}
 CLIENT_ID=${MPCCLOUDSYNC_MS_CLIENT_ID-600696af-e1cb-49f3-8ef9-fc5d5805404a}
 MPC_VST=${MPC_VST:-../mpc-vst-plugins}
 SHIM_SRC=${SHIM_SRC:-shim}
@@ -57,4 +57,7 @@ done
 # docs/get.sh, the one-line installer on the website: this version and these zips' checksums.
 sha() { sha256sum "$OUT/MPCCloudSync-$VERSION-mpc-$1.zip" | cut -d' ' -f1; }
 sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA_armv7@/$(sha armv7)/" -e "s/@SHA_aarch64@/$(sha aarch64)/" packaging/get.sh.in > docs/get.sh
+# docs/latest.json, what the update check reads: this version (edit packaging/latest.json.in for a message, or a
+# notice for older versions: {"text": "...", "before": "1.2.0"}).
+sed -e "s/@VERSION@/$VERSION/" packaging/latest.json.in > docs/latest.json
 ls -la "$OUT"

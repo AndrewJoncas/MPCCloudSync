@@ -1,6 +1,6 @@
 // Package gdrive implements cloud.Provider on the Google Drive API v3.
 //
-// MPCCloudSync signs in to Google with the device flow, which only allows the drive.file scope: the app sees the files
+// MPC Cloud Sync signs in to Google with the device flow, which only allows the drive.file scope: the app sees the files
 // and folders it created itself, and nothing else in the user's Drive. That is enough for MPC folders (backed up and
 // cloud-backed), which live under MPCCloudSync/<device>/ in the user's Drive.
 //

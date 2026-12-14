@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the MPCCloudSync site (docs/*.html) from the page bodies below. Run: python3 docs/src/build.py"""
+"""Builds the MPC Cloud Sync site (docs/*.html) from the page bodies below. Run: python3 docs/src/build.py"""
 import os, html
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.dirname(HERE)
 REPO = "https://github.com/AndrewJoncas/MPCCloudSync"
@@ -11,11 +11,12 @@ def page(fn, title, body, desc):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">
 <link rel="icon" href="assets/favicon.png"><link rel="stylesheet" href="assets/site.css"></head>
-<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPCCloudSync</a><nav>{nav}</nav></div></header>
+<body><header><div class="bar"><a href="index.html"><img src="assets/logo.png" alt=""></a><a class="name" href="index.html">MPC Cloud Sync</a><nav>{nav}</nav></div></header>
 <main>
 {body}
 </main>
-<footer><div>MPCCloudSync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="{REPO}/issues">Questions and problems</a></div></footer>
+<footer><div>MPC Cloud Sync is free, open-source software by Andrew Joncas (MIT license). It isn't made by or affiliated with Akai Professional, inMusic, Microsoft or Google. <a href="privacy.html">Privacy policy</a> · <a href="{REPO}/issues">Questions and problems</a></div></footer>
+<script src="assets/copy.js" defer></script>
 </body></html>
 """
 

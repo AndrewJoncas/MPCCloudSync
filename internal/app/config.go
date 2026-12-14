@@ -19,6 +19,7 @@ type Config struct {
 	DeviceName    string       `json:"device_name,omitempty"`
 	FreeUpDays    int          `json:"free_up_days"` // default for roots with -1; 0 = never
 	Paused        bool         `json:"paused,omitempty"`
+	NoUpdateCheck bool         `json:"no_update_check,omitempty"` // the update check is on unless this is set
 	Roots         []vault.Spec `json:"roots"`
 	ConfigVersion int          `json:"config_version"`
 }

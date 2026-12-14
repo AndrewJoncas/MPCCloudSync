@@ -1,4 +1,4 @@
-# MPCCloudSync
+# MPC Cloud Sync
 
 OneDrive and Google Drive on a standalone Akai MPC, as a startup add-in with its own **Cloud Sync** tile in MENU.
 
@@ -21,6 +21,8 @@ wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
 - **Conflicts keep both.** The MPC's version is saved as `name (MPC conflict <date>).ext`.
 - **MPC OS 3.10.1 only,** the version with app tiles in MENU. The installer checks the MPC's build and refuses any other,
   and on any other build the service doesn't start.
+- **Update check.** Once a day it asks the website for the newest version number (nothing else is sent) and says so on
+  the MPC when there's a newer one. On by default, off in Settings. `docs/latest.json` is what it reads.
 - **SD cards and USB drives only.** The MPC's internal drive is never used.
 
 Google Drive is limited to MPC folders because Google's device sign-in only allows the `drive.file` scope (the app sees
@@ -72,10 +74,10 @@ mpccloudsyncd (Go, static)
 ```
 MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
-MPC_VST=../mpc-vst-plugins ./build.sh 1.0.1
+MPC_VST=../mpc-vst-plugins ./build.sh 1.1.0
 ```
 
-This makes `dist/MPCCloudSync-1.0.1-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
+This makes `dist/MPCCloudSync-1.1.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 

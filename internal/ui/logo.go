@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// The MPCCloudSync glyph (a cloud with sync arrows, made with Gemini), stored as a white-on-black 512×512 mask.
+// The MPC Cloud Sync glyph (a cloud with sync arrows, made with Gemini), stored as a white-on-black 512×512 mask.
 //
 //go:embed assets/glyph.png
 var glyphPNG []byte

@@ -75,6 +75,7 @@ type UI struct {
 	version int64
 	cond    *sync.Cond
 	shown   bool
+	noted   bool // the update notice has been shown since the service started
 	lastOut time.Time
 	pageDir string
 	redraw  chan struct{}
@@ -256,6 +257,7 @@ func (u *UI) renderLocked(s *app.Snapshot) []byte {
 	u.header(c, scr, s)
 	body := image.Rect(0, 84, u.w, u.h)
 	scr.Draw(u, c, body, s)
+	u.updateNotice(s)
 	if s.Busy != "" {
 		u.busyBar(c, s)
 	}

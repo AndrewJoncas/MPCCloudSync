@@ -1,5 +1,5 @@
 #!/bin/sh
-# MPCCloudSync: remove the addin safely. Cloud-backed folders are downloaded and put back as plain folders first (this
+# MPC Cloud Sync: remove the addin safely. Cloud-backed folders are downloaded and put back as plain folders first (this
 # needs the network), then the addin's own uninstaller runs. Nothing is deleted from OneDrive.
 #   sh /data/mpc-addins/mpccloudsync/uninstall-cloudsync.sh [-y]
 D=$(cd "$(dirname "$0")" && pwd)
