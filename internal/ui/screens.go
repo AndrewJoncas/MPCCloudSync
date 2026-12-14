@@ -977,6 +977,24 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		yy += 22
 		u.button(c, image.Rect(r.Min.X+28, yy, r.Min.X+28+240, yy+64), "Update now", true, func() { u.Push(&updateScreen{}) })
 		yy += 64 + 40
+	} else if upd.On {
+		status := "Up to date"
+		col := cDim
+		switch {
+		case upd.Checking:
+			status = "Checking for updates..."
+		case upd.CheckErr != "":
+			status, col = upd.CheckErr, cWarn
+		case upd.CheckedAt.IsZero():
+			status = "Not checked yet"
+		case time.Since(upd.CheckedAt) < 2*time.Minute:
+			status = "Up to date (checked just now)"
+		}
+		yy = c.Paragraph(r.Min.X+28, yy-4, r.Dx()-56, status, 20, false, col, 28) + 4
+		if !upd.Checking {
+			u.button(c, image.Rect(r.Min.X+28, yy, r.Min.X+28+240, yy+64), "Check now", false, func() { u.App.CheckUpdatesNow() })
+		}
+		yy += 64 + 40
 	}
 	c.Text(r.Min.X+28, yy, "This MPC: "+s.DeviceName, 22, false, cDim)
 	yy += 34

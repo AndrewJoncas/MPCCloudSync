@@ -46,13 +46,15 @@ type Notice struct {
 
 // UpdateView is what the UI shows about updates.
 type UpdateView struct {
-	On        bool      // checking is on (the default)
-	Current   string    // this build's version
-	Newer     string    // a newer version, when there is one
-	Message   string    // what's new in it
-	Notices   []string  // notices for this version
-	CheckedAt time.Time // last successful check
+	On        bool         // checking is on (the default)
+	Current   string       // this build's version
+	Newer     string       // a newer version, when there is one
+	Message   string       // what's new in it
+	Notices   []string     // notices for this version
+	CheckedAt time.Time    // last successful check
 	CanUpdate bool         // Update now can install Newer on this MPC
+	Checking  bool         // Check now is under way
+	CheckErr  string       // why the last Check now failed
 	Install   *InstallView // Update now, while it runs
 }
 
@@ -76,7 +78,8 @@ func (a *App) SetCheckUpdates(on bool) error {
 }
 
 func (a *App) updateView() *UpdateView {
-	v := &UpdateView{On: !a.cfg.NoUpdateCheck, Current: a.opt.Version, CheckedAt: a.checkedAt}
+	v := &UpdateView{On: !a.cfg.NoUpdateCheck, Current: a.opt.Version, CheckedAt: a.checkedAt, Checking: a.checking,
+		CheckErr: a.checkErr}
 	if l := a.latest; l != nil && v.On {
 		if newer(l.Version, a.opt.Version) {
 			v.Newer, v.Message = l.Version, l.Message
@@ -96,6 +99,18 @@ func (a *App) updateView() *UpdateView {
 	return v
 }
 
+// CheckUpdatesNow checks for a newer version right away (Settings > Check now), even with daily checks off.
+func (a *App) CheckUpdatesNow() {
+	a.mu.Lock()
+	a.checking, a.checkErr = true, ""
+	a.mu.Unlock()
+	a.notify()
+	select {
+	case a.updWake <- struct{}{}:
+	default:
+	}
+}
+
 // checkUpdates runs for the life of the app: a first check soon after start, then once a day (sooner after a
 // failure, at once when the setting is turned back on).
 func (a *App) checkUpdates(ctx context.Context) {
@@ -112,22 +127,33 @@ func (a *App) checkUpdates(ctx context.Context) {
 		case <-a.updWake:
 		}
 		a.mu.Lock()
-		off := a.cfg.NoUpdateCheck
+		off, asked := a.cfg.NoUpdateCheck, a.checking
 		a.mu.Unlock()
-		if off {
+		if off && !asked {
 			wait = 24 * time.Hour
 			continue
 		}
-		a.countInstall(ctx)
+		if !off {
+			a.countInstall(ctx) // not when checks are off and someone tapped Check now
+		}
 		l, err := a.fetchLatest(ctx, url)
+		a.mu.Lock()
+		a.checking = false
+		if err != nil {
+			a.checkErr = "Couldn't reach mpccloudsync.joncas.me (is the MPC online?)"
+		} else {
+			a.latest, a.checkedAt, a.checkErr = l, time.Now(), ""
+		}
+		a.mu.Unlock()
 		if err != nil {
 			a.logf("update check: %v", err)
+			a.notify()
 			wait = 30 * time.Minute
+			if off {
+				wait = 24 * time.Hour
+			}
 			continue
 		}
-		a.mu.Lock()
-		a.latest, a.checkedAt = l, time.Now()
-		a.mu.Unlock()
 		if newer(l.Version, a.opt.Version) {
 			a.logf("update: %s is available (this is %s)", l.Version, a.opt.Version)
 		}

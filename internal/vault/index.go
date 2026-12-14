@@ -248,12 +248,71 @@ func (ix *index) save(file string) error {
 	return writeFileAtomic(file, b, 0o600)
 }
 
+// openIndex loads the saved index. If it can't be read it falls back to a finished save that hadn't replaced it yet
+// (index.json.new), then to the one before (index.json.bak), and if none can be read, to a new index. The damaged
+// files are kept aside. note says what happened when it wasn't the saved index itself: the root then adds what the
+// copy doesn't know from the files on the MPC, and the cloud listing does the rest.
+func openIndex(file string) (ix *index, note string, err error) {
+	var broken []string
+	for _, f := range []string{file, file + ".new", file + ".bak"} {
+		if _, serr := os.Stat(f); serr != nil {
+			continue
+		}
+		ix, lerr := loadIndex(f)
+		if lerr != nil {
+			broken = append(broken, f)
+			continue
+		}
+		if len(broken) == 0 && f == file {
+			return ix, "", nil
+		}
+		note = "its file list was out of date, so it was brought up to date from the files on the MPC and in the cloud"
+		if len(broken) > 0 {
+			keepDamaged(broken)
+			note = "its file list was damaged; an earlier copy was used and brought up to date from the files on the MPC and in the cloud"
+		}
+		return ix, note, nil
+	}
+	if len(broken) == 0 {
+		return newIndex(), "", nil // a new folder
+	}
+	keepDamaged(broken)
+	return newIndex(), "its file list was damaged, so it was rebuilt from the files on the MPC and in the cloud", nil
+}
+
+func keepDamaged(files []string) {
+	stamp := time.Now().Format("20060102-150405")
+	for _, f := range files {
+		os.Rename(f, f+".damaged-"+stamp)
+	}
+}
+
+// saveIndexFile writes the index next to the old one, then keeps the old one as index.json.bak.
+func saveIndexFile(file string, b []byte) error {
+	if err := writeSynced(file+".new", b, 0o600); err != nil {
+		return err
+	}
+	if _, err := os.Stat(file); err == nil {
+		if err := os.Rename(file, file+".bak"); err != nil {
+			return err
+		}
+	}
+	return os.Rename(file+".new", file)
+}
+
 func writeFileAtomic(file string, b []byte, mode os.FileMode) error {
+	if err := writeSynced(file+".new", b, mode); err != nil {
+		return err
+	}
+	return os.Rename(file+".new", file)
+}
+
+// writeSynced writes the file and waits until it is on the disk.
+func writeSynced(file string, b []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	tmp := file + ".new"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
@@ -265,8 +324,5 @@ func writeFileAtomic(file string, b []byte, mode os.FileMode) error {
 		f.Close()
 		return err
 	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return f.Close()
 }

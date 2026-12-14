@@ -101,7 +101,7 @@ const (
 		"version, it says so here and once when the MPC starts. It also adds this MPC to an install count: a random " +
 		"number made on this MPC, the version and the type of chip, so the author can see how many MPCs run each version. " +
 		"Nothing about you, your accounts or your files is sent. Turn this off to stop both. " +
-		"Updating is up to you: tap Update now when it offers one. It downloads the new version over a checked " +
+		"Updating is up to you: tap Update now when it offers one, or Check now in Settings to look right away. It downloads the new version over a checked " +
 		"connection, checks it against its SHA-256 and asks before installing. Running the install command again works too."
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +

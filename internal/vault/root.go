@@ -103,6 +103,8 @@ type Root struct {
 
 	mu        sync.Mutex
 	relistMu  sync.Mutex
+	saveMu    sync.Mutex // one index save at a time: two at once could leave a cut-off index
+	Recovered string     // set when the saved index couldn't be read and was rebuilt (why)
 	ix        *index
 	files     string // where local copies live (backup: the folder itself)
 	open      map[*Entry]int
@@ -139,7 +141,7 @@ func Open(spec Spec, env Env) (*Root, error) {
 	if env.QuietPeriod == 0 {
 		env.QuietPeriod = 3 * time.Second
 	}
-	ix, err := loadIndex(filepath.Join(spec.StoreDir, "index.json"))
+	ix, recovered, err := openIndex(filepath.Join(spec.StoreDir, "index.json"))
 	if err != nil {
 		return nil, fmt.Errorf("index of %s: %w", spec.Label, err)
 	}
@@ -154,6 +156,17 @@ func Open(spec Spec, env Env) (*Root, error) {
 		if err := os.MkdirAll(files, 0o755); err != nil {
 			return nil, err
 		}
+	}
+	if recovered != "" {
+		// The file list was lost: start again from what is here. Every file on the MPC goes in as not uploaded yet;
+		// the first listing of the cloud folder (before anything is pushed) matches the ones already there by their
+		// hash, so only files that never made it are uploaded.
+		r.Recovered = recovered
+		r.ix.RootRID = "" // so the first push lists the cloud folder before uploading anything
+		if err := r.Adopt(); err != nil {
+			return nil, err
+		}
+		r.markDirty()
 	}
 	return r, nil
 }
@@ -181,6 +194,8 @@ func (r *Root) markDirty() {
 
 // Save writes the index now.
 func (r *Root) Save() error {
+	r.saveMu.Lock()
+	defer r.saveMu.Unlock()
 	r.mu.Lock()
 	r.saveTimer = nil
 	if !r.dirtyIx {
@@ -190,10 +205,15 @@ func (r *Root) Save() error {
 	r.dirtyIx = false
 	b, err := marshalIndex(r.ix)
 	r.mu.Unlock()
-	if err != nil {
-		return err
+	if err == nil {
+		err = saveIndexFile(filepath.Join(r.Spec.StoreDir, "index.json"), b)
 	}
-	return writeFileAtomic(filepath.Join(r.Spec.StoreDir, "index.json"), b, 0o600)
+	if err != nil {
+		r.mu.Lock()
+		r.dirtyIx = true // try again next time
+		r.mu.Unlock()
+	}
+	return err
 }
 
 func (r *Root) setState(state, detail string) {

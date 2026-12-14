@@ -157,3 +157,36 @@ func TestInstallCount(t *testing.T) {
 		t.Fatal("counted while off")
 	}
 }
+
+// Check now checks right away instead of waiting for the daily check, and says when it couldn't.
+func TestCheckNow(t *testing.T) {
+	up := true
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		ok := up
+		mu.Unlock()
+		if !ok {
+			http.Error(w, "down", 500)
+			return
+		}
+		w.Write([]byte(`{"version":"1.0.0"}`))
+	}))
+	defer srv.Close()
+	a, err := New(Options{Dir: t.TempDir(), NoMount: true, Logf: t.Logf, Version: "1.0.0", UpdateURL: srv.URL,
+		StatsURL: "-", UpdateFirst: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Start(t.Context())
+	a.CheckUpdatesNow()
+	waitFor(t, "check", func() bool { u := a.Snapshot().Update; return !u.CheckedAt.IsZero() && !u.Checking })
+	if u := a.Snapshot().Update; u.Newer != "" || u.CheckErr != "" {
+		t.Fatalf("%+v", u)
+	}
+	mu.Lock()
+	up = false
+	mu.Unlock()
+	a.CheckUpdatesNow()
+	waitFor(t, "failed check", func() bool { u := a.Snapshot().Update; return !u.Checking && u.CheckErr != "" })
+}

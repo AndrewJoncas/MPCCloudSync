@@ -95,6 +95,7 @@ type App struct {
 	accounts  map[string]*account
 	roots     map[string]*rootRT
 	waiting   map[string]vault.Spec // folders whose drive isn't connected
+	failed    map[string]failedRoot // folders that couldn't start: shown with why, and can still be removed
 	sign      *signIn
 	activity  []vault.Event
 	busy      string
@@ -102,8 +103,10 @@ type App struct {
 	fuseErr   string
 	changed   chan struct{}
 	ctx       context.Context
-	latest    *Latest // the newest version, from the last update check
+	latest    *Latest      // the newest version, from the last update check
 	inst      *InstallView // Update now, while it runs
+	checking  bool         // Check now asked for a check
+	checkErr  string       // and it failed
 	instDir   string       // its working folder
 	checkedAt time.Time
 	pingedAt  time.Time // last install count sent
@@ -118,7 +121,7 @@ func New(opt Options) (*App, error) {
 		opt.Logf = log.Printf
 	}
 	a := &App{opt: opt, cfg: defaultConfig(), accounts: map[string]*account{}, roots: map[string]*rootRT{},
-		waiting: map[string]vault.Spec{}, changed: make(chan struct{}, 1), updWake: make(chan struct{}, 1)}
+		waiting: map[string]vault.Spec{}, failed: map[string]failedRoot{}, changed: make(chan struct{}, 1), updWake: make(chan struct{}, 1)}
 	if err := loadJSON(filepath.Join(opt.Dir, "config.json"), &a.cfg); err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("config.json: %w", err)
 	}
@@ -539,7 +542,18 @@ func (a *App) startRoot(s vault.Spec, fresh bool) error {
 	}
 	r, err := vault.Open(s, a.env(s.Account))
 	if err != nil {
+		a.mu.Lock()
+		a.failed[s.ID] = failedRoot{spec: s, err: err.Error()}
+		a.mu.Unlock()
+		a.notify()
 		return err
+	}
+	a.mu.Lock()
+	delete(a.failed, s.ID)
+	a.mu.Unlock()
+	if r.Recovered != "" {
+		a.logf("folder %s: %s", s.Label, r.Recovered)
+		a.emit(vault.Event{Time: time.Now(), Root: s.ID, Kind: "info", Text: s.Label + ": " + r.Recovered})
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	rt := &rootRT{r: r, cancel: cancel}
@@ -824,6 +838,18 @@ func (a *App) Snapshot() Snapshot {
 		s.Roots = append(s.Roots, v)
 	}
 	a.mu.Lock()
+	for _, f := range a.failed {
+		sp := f.spec
+		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
+			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused,
+			FreeUpDays: sp.FreeUpDays, Problem: "Couldn't start: " + f.err, Status: vault.Status{State: "error", Detail: f.err}}
+		if sp.Kind == vault.KindBackup {
+			v.Where = BrowserPath(sp.LocalPath)
+		} else {
+			v.Where = BrowserPath(sp.MountPath)
+		}
+		s.Roots = append(s.Roots, v)
+	}
 	for _, sp := range a.waiting {
 		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused,
@@ -880,4 +906,10 @@ func BrowserPath(p string) string {
 		return strings.ReplaceAll(strings.TrimPrefix(p, "/media/"), "/", " › ")
 	}
 	return p
+}
+
+// failedRoot is a folder that couldn't start, and why.
+type failedRoot struct {
+	spec vault.Spec
+	err  string
 }

@@ -52,6 +52,7 @@ type Server struct {
 	devices  map[string]int // device code -> polls left before approval
 	sessions map[string]*session
 	gen      int
+	uploads  int // upload requests started
 
 	PendingPolls int // polls answered "authorization_pending" before a device code is approved (default 0)
 	Declined     bool
@@ -516,7 +517,17 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, id string) {
 	}
 }
 
+// Uploads counts the upload requests the server has had.
+func (s *Server) Uploads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.uploads
+}
+
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, id string) {
+	s.mu.Lock()
+	s.uploads++
+	s.mu.Unlock()
 	switch r.URL.Query().Get("uploadType") {
 	case "multipart":
 		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

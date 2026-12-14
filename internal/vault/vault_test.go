@@ -525,3 +525,133 @@ func TestManySmallFilesUploadTogether(t *testing.T) {
 		t.Fatalf("after: %+v", st)
 	}
 }
+
+// reopen opens r's folder again, as after a restart.
+func (g *rig) reopen(r *Root) *Root {
+	g.t.Helper()
+	r2, err := Open(r.Spec, Env{
+		Provider:    func() (cloud.Provider, error) { return g.prov, nil },
+		Emit:        func(e Event) { g.events = append(g.events, e) },
+		QuietPeriod: time.Millisecond,
+	})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return r2
+}
+
+func puts(fg *fakegraph.Server) int {
+	n := 0
+	for _, q := range fg.Requests {
+		if strings.HasPrefix(q, "PUT ") || strings.HasPrefix(q, "POST ") && strings.Contains(q, "createUploadSession") {
+			n++
+		}
+	}
+	return n
+}
+
+// A cut-off index (what two saves at once could leave) doesn't lose the folder: it is rebuilt from the files on the
+// MPC and the cloud listing. Files already in the cloud are matched, not uploaded again; one that never made it is.
+func TestDamagedIndexIsRebuilt(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/MPCCloudSync/MPC One/Projects", "")
+	os.MkdirAll(filepath.Join(r.FilesDir(), "Beat"), 0o755)
+	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "Beat.xpj"), []byte("beat"), 0o644)
+	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "808.wav"), bytes.Repeat([]byte("8"), 90), 0o644)
+	r.Adopt()
+	g.sync(r)
+	if err := r.Save(); err != nil {
+		t.Fatal(err)
+	}
+	// a file that arrived after the last save, then the index is lost
+	os.WriteFile(filepath.Join(r.FilesDir(), "Beat", "new.wav"), []byte("new one"), 0o644)
+	ixFile := filepath.Join(r.Spec.StoreDir, "index.json")
+	os.WriteFile(ixFile, nil, 0o600)
+	os.Remove(ixFile + ".bak")
+	before := puts(g.fg)
+
+	r2 := g.reopen(r)
+	if !strings.Contains(r2.Recovered, "rebuilt") {
+		t.Fatalf("recovered: %q", r2.Recovered)
+	}
+	if err := r2.Push(context.Background()); err != nil { // lists the cloud folder first, then pushes
+		t.Fatal(err)
+	}
+	if n := puts(g.fg) - before; n != 1 {
+		t.Fatalf("%d uploads after the rebuild (want 1: the new file)", n)
+	}
+	eq(t, remoteList(g.fg, "/MPCCloudSync/MPC One/Projects"), []string{"Beat/", "Beat/808.wav", "Beat/Beat.xpj", "Beat/new.wav"})
+	if st := r2.Status(); st.Pending != 0 || st.LocalFiles != 3 {
+		t.Fatalf("after: %+v", st)
+	}
+	if ents, ok := r2.List("Beat"); !ok || len(ents) != 3 {
+		t.Fatalf("listing: %v", ents)
+	}
+	if m, _ := filepath.Glob(ixFile + ".damaged-*"); len(m) != 1 {
+		t.Fatalf("damaged index kept aside: %v", m)
+	}
+	// and it saves cleanly again
+	if err := r2.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if r3 := g.reopen(r2); r3.Recovered != "" {
+		t.Fatalf("reopened: %q", r3.Recovered)
+	}
+}
+
+// A damaged index falls back to the copy the save before kept; files that came since are added from the MPC.
+func TestDamagedIndexFallsBackToCopy(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	os.WriteFile(filepath.Join(r.FilesDir(), "a.wav"), []byte("a"), 0o644)
+	r.Adopt()
+	g.sync(r)
+	r.Save()
+	os.WriteFile(filepath.Join(r.FilesDir(), "b.wav"), []byte("b"), 0o644)
+	r.Adopt()
+	g.sync(r)
+	r.Save() // index.json.bak now has a.wav only
+	ixFile := filepath.Join(r.Spec.StoreDir, "index.json")
+	os.WriteFile(ixFile, []byte(`{"entries":{`), 0o600)
+	r2 := g.reopen(r)
+	if !strings.Contains(r2.Recovered, "earlier copy") {
+		t.Fatalf("recovered: %q", r2.Recovered)
+	}
+	before := puts(g.fg)
+	r2.Push(context.Background())
+	if n := puts(g.fg) - before; n != 0 {
+		t.Fatalf("%d uploads", n)
+	}
+	if ents, ok := r2.List(""); !ok || len(ents) != 2 {
+		t.Fatalf("listing: %v", ents)
+	}
+}
+
+// Saves at the same moment (the timer, the minute tick, shutdown) never leave a damaged index.
+func TestConcurrentSaves(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	for i := 0; i < 2000; i++ {
+		os.WriteFile(filepath.Join(r.FilesDir(), fmt.Sprintf("f%04d.wav", i)), []byte("x"), 0o644)
+	}
+	r.Adopt()
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r.mu.Lock()
+			r.markDirty()
+			r.mu.Unlock()
+			r.Save()
+		}()
+	}
+	wg.Wait()
+	if _, _, err := openIndex(filepath.Join(r.Spec.StoreDir, "index.json")); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := loadIndex(filepath.Join(r.Spec.StoreDir, "index.json"))
+	if err != nil || len(ix.Entries) < 2000 {
+		t.Fatalf("index after concurrent saves: %v, %d entries", err, len(ix.Entries))
+	}
+}

@@ -611,7 +611,13 @@ func (a *App) RemoveRoot(id string, force bool) error {
 		return err
 	}
 	if rt == nil {
-		return errors.New("no such folder")
+		a.mu.Lock()
+		f, failed := a.failed[id]
+		a.mu.Unlock()
+		if !failed {
+			return errors.New("no such folder")
+		}
+		return a.removeFailed(f.spec)
 	}
 	s := rt.r.Spec
 	ctx := a.ctx
@@ -776,6 +782,38 @@ func (a *App) FreeUpNow(id string) int64 {
 func (a *App) SetFreeUpDays(days int) error {
 	a.mu.Lock()
 	a.cfg.FreeUpDays = days
+	err := a.saveConfig()
+	a.mu.Unlock()
+	a.notify()
+	return err
+}
+
+// removeFailed stops syncing a folder that couldn't start. Its files can't be checked against the cloud without its
+// index, so nothing is downloaded or deleted: a cloud-backed folder's files go back to where the folder is on the
+// drive, as they are.
+func (a *App) removeFailed(s vault.Spec) error {
+	if s.Kind == vault.KindCloudBacked {
+		files := filepath.Join(s.StoreDir, "files")
+		if fi, err := os.Stat(files); err == nil && fi.IsDir() {
+			// it never mounted this run, but one may be left from before it failed
+			if device.IsMountPoint(s.MountPath) {
+				device.Unmount(s.MountPath)
+			}
+			if pid := device.MPCPid(); pid != 0 && a.opt.NSHelper != "" {
+				device.NSUnmount(a.opt.NSHelper, pid, s.MountPath)
+			}
+			if err := os.Remove(s.LocalPath); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("couldn't put %s back: %s isn't empty", s.Label, s.LocalPath)
+			}
+			if err := os.Rename(files, s.LocalPath); err != nil {
+				os.Mkdir(s.LocalPath, 0o755)
+				return fmt.Errorf("couldn't put %s back: %v", s.Label, err)
+			}
+		}
+	}
+	a.mu.Lock()
+	delete(a.failed, s.ID)
+	a.removeSpecLocked(s.ID)
 	err := a.saveConfig()
 	a.mu.Unlock()
 	a.notify()
