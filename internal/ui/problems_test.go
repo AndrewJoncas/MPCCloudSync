@@ -120,3 +120,55 @@ func TestProblemsScreen(t *testing.T) {
 	tap(u, bs[0].Min.X+20, bs[0].Min.Y+20)
 	waitUntil(t, "synced again", func() bool { st := a.Snapshot().Roots[0].Status; return st.Left == 1 && st.Problems == 1 })
 }
+
+// Sync now says Syncing... on the button while it works, then what came of it, in words a person uses.
+func TestSyncNowSaysWhatHappened(t *testing.T) {
+	fg := fakegraph.New()
+	fg.Start()
+	defer fg.Close()
+	drive := t.TempDir()
+	device.DrivesHook = func() []device.Drive {
+		return []device.Drive{{Path: drive, Label: "SD", FS: "exfat", Free: 1e10, Total: 2e10}}
+	}
+	defer func() { device.DrivesHook = nil }()
+	a, err := app.New(app.Options{Dir: t.TempDir(), ClientID: "c", Authority: fg.URL(), Graph: fg.URL() + "/v1.0", NoMount: true,
+		PollEvery: time.Hour, Logf: t.Logf, StatsURL: "-", MountRoot: func(string) string { return drive }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.Start(ctx)
+	a.SetStorageDrive(drive)
+	a.StartSignIn("onedrive")
+	waitUntil(t, "sign-in", func() bool { s := a.Snapshot(); return s.SignIn != nil && s.SignIn.State == "done" })
+	a.CancelSignIn()
+	bk := filepath.Join(drive, "Beats")
+	os.MkdirAll(bk, 0o755)
+	os.WriteFile(filepath.Join(bk, "kick.wav"), []byte("k"), 0o644)
+	if err := a.AddWorkingFolder(a.Snapshot().Accounts[0].ID, bk, vault.KindBackup); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "first sync", func() bool {
+		r := a.Snapshot().Roots
+		return len(r) == 1 && r[0].Status.Pending == 0 && !r[0].Status.LastSync.IsZero()
+	})
+	u := New(a, "1.0")
+	u.mu.Lock()
+	u.Push(&folderScreen{id: a.Snapshot().Roots[0].ID})
+	u.mu.Unlock()
+	time.Sleep(10 * time.Millisecond)
+	tap(u, 668+150, 80+24+36) // Sync now
+	u.mu.Lock()
+	syncing := !u.top().(*folderScreen).syncAt.IsZero()
+	u.mu.Unlock()
+	if !syncing {
+		t.Fatal("Sync now didn't start")
+	}
+	waitUntil(t, "the result", func() bool {
+		u.Render()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		return u.toast == "Everything is up to date."
+	})
+}

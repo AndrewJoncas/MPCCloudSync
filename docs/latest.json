@@ -1,9 +1,9 @@
 {
   "version": "1.2.14",
-  "message": "Tap any entry in Sync history or Recent activity to see all of it, including the full path, the exact time and details from the cloud.",
+  "message": "Tap any entry in Sync history or Recent activity to see all of it. Sync now shows Syncing… and then the result.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-armv7.zip", "sha256": "d8fb5dcf992ea95740bbfcd9fd9968e0b9574b036f3fc4792b69d69d05fff403"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-aarch64.zip", "sha256": "c22c96ff8ee2948f9dd4e1561b898cf339c51004c90b18a0abc4eaa165d76768"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-armv7.zip", "sha256": "770b9bc625d396294ca04a9e3e658b9247915a456e708f3b2247dce0c29e4734"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-aarch64.zip", "sha256": "b0883294b8f8b2110bf1fac10c8eb033ca283484ce197cd20a66e8f968def0ec"}
   }
 }

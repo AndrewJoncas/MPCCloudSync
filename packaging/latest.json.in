@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Tap any entry in Sync history or Recent activity to see all of it, including the full path, the exact time and details from the cloud.",
+  "message": "Tap any entry in Sync history or Recent activity to see all of it. Sync now shows Syncing… and then the result.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
