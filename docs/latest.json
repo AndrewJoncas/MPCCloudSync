@@ -1,9 +1,9 @@
 {
-  "version": "1.2.14",
-  "message": "Tap any entry in Sync history or Recent activity to see all of it. Sync now shows Syncing… and then the result.",
+  "version": "1.2.15",
+  "message": "The upload progress bar now shows progress for all waiting files, with the amount uploaded so far.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-armv7.zip", "sha256": "770b9bc625d396294ca04a9e3e658b9247915a456e708f3b2247dce0c29e4734"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-aarch64.zip", "sha256": "b0883294b8f8b2110bf1fac10c8eb033ca283484ce197cd20a66e8f968def0ec"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.15/MPCCloudSync-1.2.15-mpc-armv7.zip", "sha256": "de3d1800e4a5b5e79adfc1a2a2dd19b46074e228ebdf36fc6727c9e2a72e1d7a"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.15/MPCCloudSync-1.2.15-mpc-aarch64.zip", "sha256": "9807b0640f7f28dd0710e407359c25c2dd018f989acf157a827245d7b17ef5fa"}
   }
 }

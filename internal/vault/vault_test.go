@@ -1052,3 +1052,36 @@ func TestUnfinishedUploadsDontHoldNames(t *testing.T) {
 		t.Fatalf("not uploaded once the name was free: %v", r.Status())
 	}
 }
+
+// Upload progress is for the whole batch: everything waiting when it began, plus files that join part way, and it
+// starts over once nothing is waiting.
+func TestUploadBatchProgress(t *testing.T) {
+	g := newRig(t)
+	local := t.TempDir()
+	r := g.root(KindBackup, "/P", local)
+	g.sync(r)
+	for name, n := range map[string]int{"a.wav": 100, "b.wav": 200, "c.wav": 300} {
+		os.WriteFile(filepath.Join(local, name), bytes.Repeat([]byte("x"), n), 0o644)
+	}
+	r.Scan()
+	if st := r.Status(); st.BatchTotal != 600 || st.BatchDone != 0 {
+		t.Fatalf("at the start: %d of %d", st.BatchDone, st.BatchTotal)
+	}
+	r.mu.Lock()
+	a := r.ix.get("a.wav") // a.wav is up
+	a.Dirty = false
+	r.noteLocalStat("a.wav", a)
+	r.mu.Unlock()
+	if st := r.Status(); st.BatchTotal != 600 || st.BatchDone != 100 {
+		t.Fatalf("after one file: %d of %d", st.BatchDone, st.BatchTotal)
+	}
+	os.WriteFile(filepath.Join(local, "d.wav"), bytes.Repeat([]byte("x"), 50), 0o644)
+	r.Scan()
+	if st := r.Status(); st.BatchTotal != 650 || st.BatchDone != 100 {
+		t.Fatalf("after a file joined: %d of %d", st.BatchDone, st.BatchTotal)
+	}
+	g.sync(r)
+	if st := r.Status(); st.BatchTotal != 0 || st.BatchDone != 0 || st.Pending != 0 {
+		t.Fatalf("when done: %+v", st)
+	}
+}

@@ -195,6 +195,9 @@ func rootState(rv app.RootView) (string, color.Color) {
 	if ups > 0 && st.Pending > ups {
 		return "Uploading, " + commas(st.Pending) + " left", cAccent
 	}
+	if ups > 0 && st.BatchTotal >= 1<<20 { // the batch, as the transfer bar shows it
+		return fmt.Sprintf("Uploading %d%%", st.BatchDone*100/st.BatchTotal), cAccent
+	}
 	for _, t := range st.Transfers {
 		if t.Total > 0 {
 			dir := "Downloading"
@@ -903,7 +906,7 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		y += 4
 	}
 	y += 14
-	barTop := r.Max.Y - 24 - 88
+	barTop := r.Max.Y - 24 - 104
 	limit := barTop - 14
 	vw := r.Max.X - 24 - (r.Min.X + 200)
 	line := func(k, v string, most int) bool {
@@ -962,6 +965,14 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		}
 		c.TextIn(image.Rect(box.Min.X+56, box.Min.Y+8, box.Max.X-200, box.Min.Y+52), what, 22, true, cText)
 		c.TextRight(image.Rect(box.Max.X-200, box.Min.Y+8, box.Max.X-20, box.Min.Y+52), "Sync history ›", 20, true, cDim)
+		// uploads: the whole batch, not the file in flight
+		if ups > 0 && st.BatchTotal > 0 {
+			done, total = st.BatchDone, st.BatchTotal
+		}
+		if total > 0 {
+			c.TextIn(image.Rect(box.Min.X+56, box.Min.Y+46, box.Max.X-20, box.Min.Y+74),
+				formatBytes(done)+" of "+formatBytes(total), 18, false, cDim)
+		}
 		frac := 0.0
 		if total > 0 {
 			frac = float64(done) / float64(total)

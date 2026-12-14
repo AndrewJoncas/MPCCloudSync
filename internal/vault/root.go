@@ -83,6 +83,9 @@ type Status struct {
 	Pending               int // uploads and other changes waiting
 	Problems              int // files that can't be uploaded (names)
 	Left                  int // files and folders left on the MPC only, by choice
+	// The uploads under way as one batch: everything waiting when it began, plus what joined since. BatchDone of
+	// BatchTotal bytes are in the cloud; both are 0 when nothing is waiting.
+	BatchDone, BatchTotal int64
 	Transfers             []Progress
 	LastSync              time.Time
 }
@@ -103,30 +106,31 @@ type Root struct {
 	Spec Spec
 	env  Env
 
-	mu        sync.Mutex
-	relistMu  sync.Mutex
-	saveMu    sync.Mutex           // one index save at a time: two at once could leave a cut-off index
-	hashed    map[string]hashMemo  // hashes worked out before taking r.mu (prehash), by local path
-	fails     map[*Entry]int       // failures in a row, before a file is set aside as can't sync
-	held      map[*Entry]time.Time // the cloud holds the name for an unfinished upload: don't try before then
-	Recovered string               // set when the saved index couldn't be read and was rebuilt (why)
-	ix        *index
-	files     string // where local copies live (backup: the folder itself)
-	open      map[*Entry]int
-	writers   map[*Entry]int
-	lastWrite map[*Entry]time.Time
-	fetching  map[*Entry]*fetchOp
-	transfers map[string]*Progress
-	claimed   map[string]bool // jobs running now (Push)
-	state     string
-	detail    string
-	tech      string // Status.Tech
-	lastSync  time.Time
-	dirtyIx   bool
-	ready     bool
-	wake      chan struct{}
-	saveTimer *time.Timer
-	conflictN int
+	mu                    sync.Mutex
+	relistMu              sync.Mutex
+	saveMu                sync.Mutex           // one index save at a time: two at once could leave a cut-off index
+	hashed                map[string]hashMemo  // hashes worked out before taking r.mu (prehash), by local path
+	fails                 map[*Entry]int       // failures in a row, before a file is set aside as can't sync
+	held                  map[*Entry]time.Time // the cloud holds the name for an unfinished upload: don't try before then
+	batchTotal, batchLeft int64                // Status.BatchTotal, and what was left last time it was worked out
+	Recovered             string               // set when the saved index couldn't be read and was rebuilt (why)
+	ix                    *index
+	files                 string // where local copies live (backup: the folder itself)
+	open                  map[*Entry]int
+	writers               map[*Entry]int
+	lastWrite             map[*Entry]time.Time
+	fetching              map[*Entry]*fetchOp
+	transfers             map[string]*Progress
+	claimed               map[string]bool // jobs running now (Push)
+	state                 string
+	detail                string
+	tech                  string // Status.Tech
+	lastSync              time.Time
+	dirtyIx               bool
+	ready                 bool
+	wake                  chan struct{}
+	saveTimer             *time.Timer
+	conflictN             int
 }
 
 func (r *Root) now() time.Time {
@@ -427,9 +431,30 @@ func (r *Root) Status() Status {
 		}
 	}
 	st.Pending += len(r.ix.Tomb)
+	// the batch: bytes still to upload now, against the most there was since nothing was waiting
+	var left int64
+	for p, e := range r.ix.Entries {
+		if p != "" && !e.Dir && e.Dirty && e.Local && e.Err == "" && !e.Left && !(len(outside) > 0 && underAny(p, outside)) {
+			left += e.Size
+		}
+	}
 	for _, t := range r.transfers {
 		st.Transfers = append(st.Transfers, *t)
+		if t.Up {
+			left -= min(t.Done, t.Total)
+		}
 	}
+	left = max(left, 0)
+	switch {
+	case left == 0:
+		r.batchTotal = 0
+	case r.batchTotal == 0:
+		r.batchTotal = left
+	case left > r.batchLeft:
+		r.batchTotal += left - r.batchLeft // files joined the batch
+	}
+	r.batchLeft = left
+	st.BatchTotal, st.BatchDone = r.batchTotal, r.batchTotal-left
 	sort.Slice(st.Transfers, func(i, j int) bool { return st.Transfers[i].Path < st.Transfers[j].Path })
 	if st.State == "ok" && st.Pending > 0 {
 		st.State = "syncing"

@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Tap any entry in Sync history or Recent activity to see all of it. Sync now shows Syncing… and then the result.",
+  "message": "The upload progress bar now shows progress for all waiting files, with the amount uploaded so far.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

@@ -182,7 +182,7 @@ func (f *folderScreen) Help() []helpTopic {
 		{"Status", "Tap the status to see what's behind it: the files that can't sync, Sign in again or the sync history."},
 		{"Sync now", "Syncs this folder right away instead of at the next check, which happens about once a minute. The button shows Syncing… until it finishes, and then Cloud Sync tells you the result."},
 		{"Pause", "Stops syncing this folder until you tap Resume. Files already on the MPC still open, and changes wait."},
-		{"Sync history", "Everything this folder uploaded and downloaded, newest first, with the files transferring now at the top. While files transfer, this bar shows how many are left and the progress. Tap it to see each file, and tap an entry to see all of it."},
+		{"Sync history", "Everything this folder uploaded and downloaded, newest first, with the files transferring now at the top. While files upload, this bar shows how many are left and how much of the whole batch is uploaded. Tap it to see each file, and tap an entry to see all of it."},
 		{"Keep all files on the MPC", helpKeepAll},
 		{"Free up after", helpFreeUp + " Default uses the setting in Settings."},
 		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away."},
