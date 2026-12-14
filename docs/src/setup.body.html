@@ -2,7 +2,7 @@ title: Set up MPC Cloud Sync
 description: Install MPC Cloud Sync on your Akai MPC in a few minutes.
 ---
 <h1>Set up MPC Cloud Sync</h1>
-<p class="lead">About five minutes, once. You'll paste one command into an SSH window on the MPC, then finish on the MPC's screen.</p>
+<p class="lead">About five minutes, once. You'll run one command on the MPC, over SSH or on its own screen, then finish on the MPC's screen.</p>
 
 <div class="note"><b>Before you start:</b> you need MPC OS 3.10.1 (the version with app tiles in MENU), SSH access to your MPC (set up with the <a href="https://github.com/open-mpc">open-mpc</a> tools), the MPC connected to the internet, and an SD card or USB drive in the MPC. Save any open project: the MPC restarts during the install.</div>
 
@@ -11,11 +11,18 @@ description: Install MPC Cloud Sync on your Akai MPC in a few minutes.
   <li><b>Connect to the MPC with SSH</b> (PuTTY on Windows, Terminal on a Mac).</li>
 
   <li><b>Paste this and press Enter:</b>
-<pre><code>wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh &amp;&amp; sh /tmp/get.sh</code></pre>
-  It picks the right download for your MPC, checks it, and installs it. Answer <b>y</b> when it asks, and the MPC restarts by itself.</li>
+<pre><code>H=mpccloudsync.joncas.me; printf 'GET /get.sh HTTP/1.0\r\nHost: %s\r\n\r\n' $H | openssl s_client -quiet -verify_return_error -verify_hostname $H -connect $H:443 -servername $H 2&gt;/dev/null | sed '1,/^\r$/d' &gt; /tmp/get.sh; if head -1 /tmp/get.sh | grep -q '^#!/bin/sh'; then sh /tmp/get.sh; else echo "Couldn't download the installer over a checked connection; nothing was installed."; fi</code></pre>
+  It downloads the installer over a connection whose certificate is checked, picks the right download for your MPC, checks it against its SHA-256, and installs it. Answer <b>y</b> when it asks, and the MPC restarts by itself.</li>
 
   <li><b>Second-generation MPCs only:</b> turn on <b>Addin Restore</b> in the open-mpc Plugin Manager (under PATCHES), so the add-in comes back after the MPC reboots.</li>
 </ol>
+
+<details>
+<summary>No computer handy? Type a short command on the MPC itself.</summary>
+<p>If your MPC has a <b>Developer</b> tile in MENU (a terminal on the MPC's screen), open it and type:</p>
+<pre><code>wget -qO- mpccloudsync.joncas.me/i | sh</code></pre>
+<p>Answer <b>y</b> when it asks. The installer finishes in the background while the MPC restarts. This short command doesn't check the website's certificate for the small installer script (the MPC's built-in <code>wget</code> can't), so use it only on a network you trust. The download it fetches is still checked against its SHA-256.</p>
+</details>
 
 <details>
 <summary>MPC not on the internet? Install from your computer instead.</summary>

@@ -4,10 +4,17 @@ OneDrive and Google Drive on a standalone Akai MPC, as a startup add-in with its
 
 **Website, setup and user manual: https://mpccloudsync.joncas.me** · [Download](https://github.com/AndrewJoncas/MPCCloudSync/releases/latest) · [Privacy policy](https://mpccloudsync.joncas.me/privacy.html)
 
-**Install:** on the MPC, over SSH as root:
+**Install:** on the MPC, over SSH as root (the installer is fetched with its certificate checked):
 
 ```
-wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
+H=mpccloudsync.joncas.me; printf 'GET /get.sh HTTP/1.0\r\nHost: %s\r\n\r\n' $H | openssl s_client -quiet -verify_return_error -verify_hostname $H -connect $H:443 -servername $H 2>/dev/null | sed '1,/^\r$/d' > /tmp/get.sh; if head -1 /tmp/get.sh | grep -q '^#!/bin/sh'; then sh /tmp/get.sh; else echo "Couldn't download the installer over a checked connection; nothing was installed."; fi
+```
+
+Or type this in MENU > Developer on the MPC (short, but BusyBox `wget` doesn't check the certificate; the download it
+fetches is still checked against its SHA-256):
+
+```
+wget -qO- mpccloudsync.joncas.me/i | sh
 ```
 
 - **Cloud folders in the browser (OneDrive).** Pick OneDrive folders. They show up in the MPC's normal browser
@@ -79,7 +86,7 @@ MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECR
 MPC_VST=../mpc-vst-plugins ./build.sh 1.2.3
 ```
 
-This makes `dist/MPCCloudSync-1.2.3-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
+This makes `dist/MPCCloudSync-1.2.3-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums (and the same script as `docs/i`, the short address). Both zips are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 

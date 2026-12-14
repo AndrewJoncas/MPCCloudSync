@@ -1,10 +1,13 @@
 #!/bin/sh
-# MPC Cloud Sync one-line installer. On the MPC, as root over SSH:
-#   wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
+# MPC Cloud Sync one-line installer, run as root on the MPC. Over SSH, or typed in MENU > Developer:
+#   wget -qO- mpccloudsync.joncas.me/i | sh
+# Over SSH with the website's certificate checked (BusyBox wget doesn't check it), see the setup page.
 # Picks the right download for this MPC, checks its SHA-256 and that the MPC runs 3.10.1 (the version with the
 # app tiles in MENU), runs its installer (which restarts MPC), then
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
 # Options are passed to the installer: -y (don't ask), -n (don't restart MPC).
+# Everything is in main(), so sh has read the whole script before anything runs (it may come through a pipe).
+main() {
 set -e
 VERSION=@VERSION@
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
@@ -26,6 +29,10 @@ fetch() {
     else die "neither wget nor curl found"; fi
 }
 
+# Piped into sh, stdin is the pipe: questions go to the terminal instead (or are skipped where there is none).
+if [ ! -t 0 ]; then
+    if (exec </dev/tty) 2>/dev/null; then exec </dev/tty; else set -- -y "$@"; fi
+fi
 W=$(mktemp -d /tmp/mpccloudsync.XXXXXX)
 trap 'rm -rf "$W"' EXIT
 Z=MPCCloudSync-$VERSION-mpc-$A.zip
@@ -40,8 +47,15 @@ chmod +x "$P/mpccloudsyncd"
 # Up to 1.2.1 the tile's picture was page.png, which made another addin's copy of the tile shim show a second tile
 # named "Plugin Manager". The installer doesn't remove files a new version no longer has, so remove it here.
 rm -f /data/mpc-addins/mpccloudsync/page.png
-sh "$P/install.sh" "$@"
 
+# The rest restarts MPC. In MENU > Developer this shell is part of MPC and stops with it, so there it runs on in
+# its own systemd unit after asking here.
+cat > "$W/finish.sh" <<FINISH
+set -e
+sh "$P/install.sh" "\$@"
+OLD=$OLD NEW=$NEW
+FINISH
+cat >> "$W/finish.sh" <<'FINISH'
 # The test build: 1.0 copies its sign-ins and folders when it first starts; once that has happened, remove it.
 if [ -f "$OLD/uninstall.sh" ]; then
     if [ -f "$OLD/config.json" ]; then
@@ -56,3 +70,18 @@ if [ -f "$OLD/uninstall.sh" ]; then
     fi
 fi
 echo "Done. Open MENU and tap Cloud Sync. Setup and manual: https://mpccloudsync.joncas.me/"
+FINISH
+if grep -q 'acvs' "${GET_CGROUP:-/proc/self/cgroup}" 2>/dev/null && command -v systemd-run >/dev/null 2>&1; then
+    case " $* " in *" -y "*) ;; *)
+        printf 'MPC restarts to load Cloud Sync: save your project first. Continue? [y/N] '
+        read -r a || a=
+        case "$a" in y|Y|yes) ;; *) echo "Nothing was installed."; return 0 ;; esac ;;
+    esac
+    trap - EXIT
+    echo "Installing. MPC restarts in a few seconds; then open MENU and tap Cloud Sync."
+    systemd-run --quiet --collect --unit "mpccloudsync-install-$$" sh -c 'd=$1; shift; sh "$d/finish.sh" -y "$@"; rm -rf "$d"' sh "$W" "$@"
+    return 0
+fi
+sh "$W/finish.sh" "$@"
+}
+main "$@"; exit

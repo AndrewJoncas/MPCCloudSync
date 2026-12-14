@@ -30,8 +30,8 @@ description: A free add-in that puts your OneDrive in the Akai MPC's browser and
 </ul>
 
 <h2>Install</h2>
-<p>Connect to the MPC with SSH and paste this. It checks your MPC, downloads the right version and installs it. The <a href="setup.html">setup guide</a> has the details.</p>
-<pre><code>wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh &amp;&amp; sh /tmp/get.sh</code></pre>
+<p>Connect to the MPC with SSH and paste this. It checks your MPC, downloads the right version and installs it. The <a href="setup.html">setup guide</a> has the details, and a short command to type on the MPC's own screen instead.</p>
+<pre><code>H=mpccloudsync.joncas.me; printf 'GET /get.sh HTTP/1.0\r\nHost: %s\r\n\r\n' $H | openssl s_client -quiet -verify_return_error -verify_hostname $H -connect $H:443 -servername $H 2&gt;/dev/null | sed '1,/^\r$/d' &gt; /tmp/get.sh; if head -1 /tmp/get.sh | grep -q '^#!/bin/sh'; then sh /tmp/get.sh; else echo "Couldn't download the installer over a checked connection; nothing was installed."; fi</code></pre>
 
 <h2>OneDrive and Google Drive</h2>
 <table>
