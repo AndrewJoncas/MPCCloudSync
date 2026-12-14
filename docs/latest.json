@@ -3,7 +3,7 @@
   "message": "Google Drive folders work (no more \"File not found\"). On a folder, tap its status to see why, or Sync history for what it did.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-armv7.zip", "sha256": "5844cfb79b63d90fd8cb005d4e9a4fa04e5a0f130288a594cbe11ba59cf91369"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-aarch64.zip", "sha256": "50520f3aebde4e84889c0ee128dc88e686fc9c5775d072affc9e3d5ed8c6287b"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-armv7.zip", "sha256": "1d7b118cef39d10fcbb97294032cc4215a6056b6ff7dd20250e1da34e78409ff"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-aarch64.zip", "sha256": "af53266eedbb74ca2c5f5b8166732e27d8b9f5cb2f73499abb44fb655ba7b41a"}
   }
 }

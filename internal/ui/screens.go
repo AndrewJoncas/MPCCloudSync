@@ -68,7 +68,7 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	b1 := image.Rect(rx+rw-470, body.Min.Y+8, rx+rw-240, body.Min.Y+64)
 	b2 := image.Rect(rx+rw-226, body.Min.Y+8, rx+rw, body.Min.Y+64)
 	u.button(c, b1, "+ Cloud folder", false, func() { u.startAddCloud(s) })
-	u.button(c, b2, "+ MPC folder", false, func() { u.Push(&localBrowseScreen{}) })
+	u.button(c, b2, "+ MPC folder", false, func() { u.startAddMPC(s) })
 	view := image.Rect(rx, body.Min.Y+80, rx+rw, body.Max.Y-24)
 	if len(s.Roots) == 0 {
 		r := image.Rect(rx, view.Min.Y, rx+rw, view.Min.Y+300)
@@ -228,6 +228,19 @@ func rootState(rv app.RootView) (string, color.Color) {
 		return plural(st.Problems, "file can't sync", "files can't sync"), cWarn
 	}
 	return "Up to date", cGood
+}
+
+// startAddMPC begins + MPC folder: with more than one account it asks which one first, so a folder never goes to
+// whichever account happens to be first.
+func (u *UI) startAddMPC(s *app.Snapshot) {
+	if len(s.Accounts) < 2 {
+		u.Push(&localBrowseScreen{})
+		return
+	}
+	u.Push(&accountPickScreen{title: "Which account?", then: func(id, label string) {
+		u.Pop()
+		u.Push(&localBrowseScreen{acct: id, label: label})
+	}})
 }
 
 func (u *UI) startAddCloud(s *app.Snapshot) {
@@ -651,7 +664,8 @@ func (r *remoteBrowseScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app
 // ---------------------------------------------------------------- browsing the MPC
 
 type localBrowseScreen struct {
-	acct      string // the account to use, if one was just signed in
+	acct      string // the account to use (just signed in, or picked first)
+	label     string // its name, for the title
 	path      string
 	loadedFor string
 	folders   []app.LocalFolder
@@ -660,7 +674,12 @@ type localBrowseScreen struct {
 	loaded    bool
 }
 
-func (l *localBrowseScreen) Title() string { return "Choose an MPC folder" }
+func (l *localBrowseScreen) Title() string {
+	if l.label != "" {
+		return "Choose an MPC folder for " + l.label
+	}
+	return "Choose an MPC folder"
+}
 
 func (l *localBrowseScreen) Back(u *UI) bool {
 	if l.path == "" {

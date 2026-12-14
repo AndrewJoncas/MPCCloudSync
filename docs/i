@@ -11,8 +11,8 @@ main() {
 set -e
 VERSION=1.2.11
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=5844cfb79b63d90fd8cb005d4e9a4fa04e5a0f130288a594cbe11ba59cf91369
-SHA_aarch64=50520f3aebde4e84889c0ee128dc88e686fc9c5775d072affc9e3d5ed8c6287b
+SHA_armv7=1d7b118cef39d10fcbb97294032cc4215a6056b6ff7dd20250e1da34e78409ff
+SHA_aarch64=af53266eedbb74ca2c5f5b8166732e27d8b9f5cb2f73499abb44fb655ba7b41a
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
