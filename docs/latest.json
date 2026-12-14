@@ -3,7 +3,7 @@
   "message": "OneDrive uploads that stop partway now continue where they stopped, and Sync now just shows Syncing… while it works.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-armv7.zip", "sha256": "4b64ed620a33d8ea022d441e39d6b259fb089943c50a3c88636320cb7cb4b367"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-aarch64.zip", "sha256": "58c49c8d91ae18121dae349b7a4e89014c4c902ffe49201104784b557a555a7d"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-armv7.zip", "sha256": "b8b79ece1312ce5aed01da6fd903e59c4166803d6ad949b6a2a6c398ad8c7cb4"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-aarch64.zip", "sha256": "581d167714796337d94e674d055c9749dd46d9e2c94b9df5cc131eda3db68ca1"}
   }
 }

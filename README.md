@@ -6,7 +6,7 @@ MPC Cloud Sync adds OneDrive and Google Drive to a standalone Akai MPC. It runs 
 
 ## Install
 
-On the MPC's command line, as root over SSH or through **Menu** > **Developer**, enter this command:
+Turn on Developer Mode: on the MPC, go to **Preferences** > **Enhancements**, and turn on **Enable Enhancements** and then **Developer Panel**. Then, in Developer Mode on the MPC or over SSH, which Developer Mode turns on, enter this command:
 
 ```
 wget -qO- mpccloudsync.joncas.me/i | sh

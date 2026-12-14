@@ -1,5 +1,5 @@
 #!/bin/sh
-# MPC Cloud Sync one-line installer, run as root on the MPC. Over SSH, or typed in MENU > Developer:
+# MPC Cloud Sync one-line installer, run as root on the MPC. Over SSH, or typed in Developer Mode on the MPC:
 #   wget -qO- mpccloudsync.joncas.me/i | sh
 # BusyBox wget doesn't check the website's certificate; the zip it then fetches is checked against its SHA-256.
 # Picks the right download for this MPC, checks its SHA-256 and that the MPC runs 3.10.1 (the version with the
@@ -11,8 +11,8 @@ main() {
 set -e
 VERSION=1.2.16
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=4b64ed620a33d8ea022d441e39d6b259fb089943c50a3c88636320cb7cb4b367
-SHA_aarch64=58c49c8d91ae18121dae349b7a4e89014c4c902ffe49201104784b557a555a7d
+SHA_armv7=b8b79ece1312ce5aed01da6fd903e59c4166803d6ad949b6a2a6c398ad8c7cb4
+SHA_aarch64=581d167714796337d94e674d055c9749dd46d9e2c94b9df5cc131eda3db68ca1
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
@@ -48,7 +48,7 @@ chmod +x "$P/mpccloudsyncd"
 # named "Plugin Manager". The installer doesn't remove files a new version no longer has, so remove it here.
 rm -f /data/mpc-addins/mpccloudsync/page.png
 
-# The rest restarts MPC. In MENU > Developer this shell is part of MPC and stops with it, so there it runs on in
+# The rest restarts MPC. In Developer Mode on the MPC this shell is part of MPC and stops with it, so there it runs on in
 # its own systemd unit after asking here.
 cat > "$W/finish.sh" <<FINISH
 set -e
