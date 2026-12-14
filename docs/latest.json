@@ -3,7 +3,7 @@
   "message": "Clearer wording throughout, based on the Microsoft Writing Style Guide. Folder errors now say what happened and what to do, with technical details on a separate line.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-armv7.zip", "sha256": "7a05997438e6c6786ab4cf7550286eaf01f46faf0985243138d9a6e0a0906b2e"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-aarch64.zip", "sha256": "3898a1380230908544faac164cd24590620efce966f35e72f2cad5cf51a80dc7"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-armv7.zip", "sha256": "2e8ee038a81fd06058440bc3e8cd9eebae0109096d425e2aab05c67ae2f32c3b"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-aarch64.zip", "sha256": "01e6d63b3897503b8d222bdc4b21f6a0fce893e15a760970bf2adfdae6167012"}
   }
 }

@@ -207,7 +207,7 @@ func (u *UI) scrollButtons(c *Canvas, x, y int, st *listState) {
 }
 
 func progressBar(c *Canvas, r image.Rectangle, frac float64, col color.Color) {
-	c.RoundRect(r, float64(r.Dy())/2, cPanel2)
+	c.RoundRect(r, float64(r.Dy())/2, cLine)
 	if frac > 0 {
 		w := int(float64(r.Dx()) * frac)
 		if w < r.Dy() {

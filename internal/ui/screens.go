@@ -902,24 +902,42 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 			y = c.Paragraph(r.Min.X+32, y+4, r.Dx()-64, "Details: "+st.Tech, 18, false, cFaint, 24)
 		}
 	}
-	u.button(c, image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68), "Sync history", false, func() {
-		u.Push(&activityScreen{root: pid, label: label})
-	})
-	// the transfers running now: the whole name, with its progress under it
-	for i, t := range st.Transfers {
-		if i >= 2 {
-			break
+	// Sync history; while files move, the same place shows what is moving and how far it has got (tap for each file)
+	openHistory := func() { u.Push(&activityScreen{root: pid, label: label}) }
+	if len(st.Transfers) == 0 {
+		u.button(c, image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68), "Sync history", false, openHistory)
+	} else {
+		box := image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+92)
+		c.RoundRect(box, 14, cPanel2)
+		ups, downs := 0, 0
+		var done, total int64
+		for _, t := range st.Transfers {
+			if t.Up {
+				ups++
+			} else {
+				downs++
+			}
+			done, total = done+t.Done, total+t.Total
 		}
-		ty := r.Max.Y - 118 + i*58
-		if t.Up {
-			c.iconArrowUp(r.Min.X+42, ty-5, 20, cGood)
-		} else {
-			c.iconArrowDown(r.Min.X+42, ty-5, 20, cAccent)
+		what := "Uploading and downloading"
+		switch {
+		case downs == 0:
+			what = "Uploading, " + plural(max(st.Pending, ups), "file", "files") + " left"
+			c.iconArrowUp(box.Min.X+30, box.Min.Y+30, 22, cGood)
+		case ups == 0:
+			what = "Downloading " + plural(downs, "file", "files")
+			c.iconArrowDown(box.Min.X+30, box.Min.Y+30, 22, cAccent)
+		default:
+			c.iconArrowUp(box.Min.X+30, box.Min.Y+30, 22, cGood)
 		}
-		c.TextIn(image.Rect(r.Min.X+62, ty-20, r.Max.X-32, ty+10), filepath.Base(t.Path), 20, true, cText)
-		if t.Total > 0 {
-			progressBar(c, image.Rect(r.Min.X+62, ty+14, r.Max.X-32, ty+22), float64(t.Done)/float64(t.Total), cAccent)
+		c.TextIn(image.Rect(box.Min.X+56, box.Min.Y+8, box.Max.X-200, box.Min.Y+52), what, 22, true, cText)
+		c.TextRight(image.Rect(box.Max.X-200, box.Min.Y+8, box.Max.X-20, box.Min.Y+52), "Sync history ›", 20, true, cDim)
+		frac := 0.0
+		if total > 0 {
+			frac = float64(done) / float64(total)
 		}
+		progressBar(c, image.Rect(box.Min.X+20, box.Max.Y-26, box.Max.X-20, box.Max.Y-18), frac, cAccent)
+		u.onTap(box.Add(image.Pt(c.DX, c.DY)), openHistory)
 	}
 
 	// actions, right
