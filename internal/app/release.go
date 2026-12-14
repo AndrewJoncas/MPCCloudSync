@@ -65,9 +65,9 @@ func (a *App) ReleaseAll() ([]string, error) {
 			n := len(rt.r.NotUploaded())
 			a.stopRoot(rt)
 			os.RemoveAll(s.StoreDir)
-			line = s.Label + ": no longer backed up; the folder is unchanged."
+			line = s.Label + ": no longer syncing. The folder is unchanged."
 			if n > 0 {
-				line += " " + plural(n, "recent change", "recent changes") + " not uploaded (they're in the folder)."
+				line += " " + plural(n, "recent change wasn't", "recent changes weren't") + " uploaded and remain in the folder."
 			}
 		}
 		if err != nil {
@@ -101,18 +101,18 @@ func (a *App) releaseCloudBacked(rt *rootRT) (string, error) {
 			return "", err
 		}
 		if err := os.Remove(s.MountPath); err != nil {
-			return "", fmt.Errorf("couldn't clear %s: %w", s.MountPath, err)
+			return "", fmt.Errorf("Couldn't empty %s. Details: %w", s.MountPath, err)
 		}
 	}
 	if err := os.Rename(rt.r.FilesDir(), s.LocalPath); err != nil {
-		return "", fmt.Errorf("couldn't put the folder back: %w (its files are in %s)", err, rt.r.FilesDir())
+		return "", fmt.Errorf("Couldn't restore the folder. Its files are in %s. Details: %w", rt.r.FilesDir(), err)
 	}
 	line := s.Label + ": a plain folder again, with every file that was on the MPC."
 	if len(cloud) > 0 {
 		if err := os.WriteFile(filepath.Join(s.LocalPath, NoteName), []byte(cloudNote(s.Label, where, cloud)), 0o644); err != nil {
-			return "", fmt.Errorf("couldn't write the list of files in the cloud: %w", err)
+			return "", fmt.Errorf("Couldn't write the list of cloud-only files. Details: %w", err)
 		}
-		line += fmt.Sprintf(" %s stay in %s only, listed in \"%s\".", plural(len(cloud), "file", "files"), where, NoteName)
+		line += fmt.Sprintf(" %s remain in %s only and are listed in \"%s\".", plural(len(cloud), "file", "files"), where, NoteName)
 	}
 	os.RemoveAll(s.StoreDir)
 	return line, nil
@@ -122,7 +122,7 @@ func (a *App) releaseCloudFolder(rt *rootRT) (string, error) {
 	s := rt.r.SpecCopy()
 	notUp := rt.r.NotUploaded()
 	a.stopRoot(rt)
-	line := s.Label + ": removed from the MPC's browser; the folder is still in " + a.cloudWhere(s) + "."
+	line := s.Label + ": removed from the MPC's Browser. The folder remains in " + a.cloudWhere(s) + "."
 	if len(notUp) > 0 {
 		drive := s.Drive
 		if drive == "" {
@@ -135,10 +135,10 @@ func (a *App) releaseCloudFolder(rt *rootRT) (string, error) {
 				return "", err
 			}
 			if err := os.Rename(filepath.Join(rt.r.FilesDir(), filepath.FromSlash(p)), dst); err != nil {
-				return "", fmt.Errorf("couldn't keep %s, which isn't in the cloud yet: %w", p, err)
+				return "", fmt.Errorf("Couldn't keep %s, which hasn't synced yet. Details: %w", p, err)
 			}
 		}
-		line += fmt.Sprintf(" %s made on the MPC never reached the cloud: kept in %s.", plural(len(notUp), "change", "changes"), to)
+		line += " " + plural(len(notUp), "change made on the MPC didn't reach the cloud and is", "changes made on the MPC didn't reach the cloud and are") + " saved in " + to + "."
 	}
 	if s.MountPath != "" {
 		os.Remove(s.MountPath) // empty once unmounted
@@ -168,8 +168,8 @@ func (a *App) cloudWhere(s vault.Spec) string {
 
 func cloudNote(label, where string, files []vault.CloudFile) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "MPC Cloud Sync was removed from this MPC. \"%s\" is a plain folder again with every file that\n", label)
-	b.WriteString("was on the MPC. These files are in the cloud only, and weren't downloaded:\n\n")
+	fmt.Fprintf(&b, "MPC Cloud Sync was removed from this MPC. \"%s\" is a plain folder again, with every file that\n", label)
+	b.WriteString("was on the MPC. These files are in the cloud only and weren't downloaded:\n\n")
 	fmt.Fprintf(&b, "    %s\n\n", where)
 	var stale []vault.CloudFile
 	for _, f := range files {
@@ -180,12 +180,12 @@ func cloudNote(label, where string, files []vault.CloudFile) string {
 		fmt.Fprintf(&b, "%s  (%s)\n", f.Path, sizeText(f.Size))
 	}
 	if len(stale) > 0 {
-		b.WriteString("\nNewer in the cloud than here (this folder has the older copy):\n\n")
+		b.WriteString("\nThese files are newer in the cloud. This folder has an older copy of each:\n\n")
 		for _, f := range stale {
 			fmt.Fprintf(&b, "%s  (%s)\n", f.Path, sizeText(f.Size))
 		}
 	}
-	b.WriteString("\nOpen them on a computer or phone, or copy them back to this folder when you need them.\n")
+	b.WriteString("\nTo use them, open them on a computer or phone, or copy them back to this folder.\n")
 	return b.String()
 }
 
@@ -217,8 +217,8 @@ func roomFor(rt *rootRT) error {
 	}
 	free := int64(st.Bavail) * int64(st.Bsize)
 	if need+64<<20 > free {
-		return fmt.Errorf("bringing %s back needs %s, but its drive has %s free. Free up space first, or leave it "+
-			"cloud-backed", rt.r.Spec.Label, sizeText(need), sizeText(free))
+		return fmt.Errorf("Downloading %s needs %s, but its drive has %s free. Free up space on the drive first, or leave the "+
+			"files in the cloud.", rt.r.Spec.Label, sizeText(need), sizeText(free))
 	}
 	return nil
 }

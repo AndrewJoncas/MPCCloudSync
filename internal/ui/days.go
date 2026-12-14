@@ -25,7 +25,7 @@ func (d *daysScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	left := image.Rect(28, body.Min.Y+24, 600, body.Max.Y-24)
 	c.RoundRect(left, 18, cPanel)
 	x := left.Min.X + 36
-	c.Text(x, left.Min.Y+56, "Free up a file after it's unused for", 22, false, cDim)
+	c.Text(x, left.Min.Y+56, "Free up files not opened for", 22, false, cDim)
 	shown, col := d.typed, cText
 	if shown == "" {
 		shown, col = daysText(d.cur), cFaint
@@ -39,7 +39,7 @@ func (d *daysScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	box := image.Rect(x, left.Min.Y+84, left.Max.X-36, left.Min.Y+184)
 	c.RoundRect(box, 14, cPanel2)
 	c.TextCenter(box, shown, 44, true, col)
-	hint := fmt.Sprintf("1 to %d days. Opening a file starts its count again.", app.MaxFreeUpDays)
+	hint := fmt.Sprintf("Enter 1 to %d days. Opening a file restarts its count.", app.MaxFreeUpDays)
 	c.Paragraph(x, box.Max.Y+40, left.Dx()-72, hint, 20, false, cDim, 28)
 	by := left.Max.Y - 96
 	bw := (left.Dx() - 72 - 16) / 2

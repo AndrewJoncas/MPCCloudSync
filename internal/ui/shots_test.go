@@ -136,7 +136,7 @@ func TestScreens(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.Start(ctx)
-	u := New(a, "1.2.11")
+	u := New(a, "1.2.12")
 
 	// first run: the drive question comes first
 	u.Render()
@@ -293,7 +293,7 @@ func TestScreens(t *testing.T) {
 	save(u, "11-activity")
 	u.mu.Lock()
 	u.Home()
-	u.Confirm("Bring back to the MPC?", "Every file is downloaded and Projects becomes a plain folder on the MPC again. The copy in OneDrive stays.", "Bring back", true, func() {})
+	u.Confirm("Bring back to the MPC?", "Every file is downloaded, and Projects becomes a plain folder on the MPC again. The copy in OneDrive remains.", "Bring back", true, func() {})
 	u.mu.Unlock()
 	save(u, "12-confirm")
 }

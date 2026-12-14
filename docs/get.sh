@@ -9,24 +9,24 @@
 # Everything is in main(), so sh has read the whole script before anything runs (it may come through a pipe).
 main() {
 set -e
-VERSION=1.2.11
+VERSION=1.2.12
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=1e9047fb6de314cd4348c94a61833f74dd264ff96e53a0b031a5a20bbff768a0
-SHA_aarch64=2f2a4e97c543995a33f8a0ffd0f7d89898ba7833cfc69f85a19c76474f2c7756
+SHA_armv7=7a05997438e6c6786ab4cf7550286eaf01f46faf0985243138d9a6e0a0906b2e
+SHA_aarch64=3898a1380230908544faac164cd24590620efce966f35e72f2cad5cf51a80dc7
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
-die() { echo "error: $*" >&2; exit 1; }
-[ "$(id -u)" = 0 ] || die "run this as root on the MPC"
+die() { echo "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "Run this command as root on the MPC."
 case "$(uname -m)" in
     armv7*) A=armv7; SHA=$SHA_armv7 ;;
     aarch64) A=aarch64; SHA=$SHA_aarch64 ;;
-    *) die "this is for an MPC (armv7l or aarch64); this machine is $(uname -m)" ;;
+    *) die "This command is for an MPC (armv7l or aarch64). This machine is $(uname -m)." ;;
 esac
 fetch() {
     if command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
     elif command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$1"
-    else die "neither wget nor curl found"; fi
+    else die "This MPC has neither wget nor curl."; fi
 }
 
 # Piped into sh, stdin is the pipe: questions go to the terminal instead (or are skipped where there is none).
@@ -36,10 +36,10 @@ fi
 W=$(mktemp -d /tmp/mpccloudsync.XXXXXX)
 trap 'rm -rf "$W"' EXIT
 Z=MPCCloudSync-$VERSION-mpc-$A.zip
-echo "Downloading MPC Cloud Sync $VERSION ($A)..."
-fetch "$REPO/releases/download/v$VERSION/$Z" "$W/$Z" || die "download failed (is the MPC online?)"
-[ "$(sha256sum "$W/$Z" | cut -d' ' -f1)" = "$SHA" ] || die "the download doesn't match its checksum; nothing was installed"
-echo "Checksum OK."
+echo "Downloading MPC Cloud Sync $VERSION for $A..."
+fetch "$REPO/releases/download/v$VERSION/$Z" "$W/$Z" || die "The download failed. Check that the MPC is connected to the internet. Nothing was installed."
+[ "$(sha256sum "$W/$Z" | cut -d' ' -f1)" = "$SHA" ] || die "The download doesn't match its checksum. Nothing was installed."
+echo "The checksum is correct."
 unzip -q "$W/$Z" -d "$W"
 P="$W/MPCCloudSync-$VERSION"
 chmod +x "$P/mpccloudsyncd"
@@ -59,26 +59,26 @@ cat >> "$W/finish.sh" <<'FINISH'
 # The test build: 1.0 copies its sign-ins and folders when it first starts; once that has happened, remove it.
 if [ -f "$OLD/uninstall.sh" ]; then
     if [ -f "$OLD/config.json" ]; then
-        echo "Waiting for Cloud Sync to take over the test build's settings..."
+        echo "Waiting for Cloud Sync to copy the test version's settings..."
         i=0; while [ ! -f "$NEW/config.json" ] && [ $i -lt 90 ]; do sleep 2; i=$((i + 2)); done
     fi
     if [ ! -f "$OLD/config.json" ] || [ -f "$NEW/config.json" ]; then
-        echo "Removing the old mpc-cloud test build..."
+        echo "Removing the old mpc-cloud test version..."
         sh "$OLD/uninstall.sh" -y
     else
-        echo "Cloud Sync hasn't started yet. Once it shows in MENU, remove the test build with: sh $OLD/uninstall.sh -y"
+        echo "Cloud Sync hasn't started yet. After it appears in Menu, remove the test version with this command: sh $OLD/uninstall.sh -y"
     fi
 fi
-echo "Done. Open MENU and tap Cloud Sync. Setup and manual: https://mpccloudsync.joncas.me/"
+echo "MPC Cloud Sync is installed. Press Menu and tap Cloud Sync. For the manual, go to https://mpccloudsync.joncas.me/."
 FINISH
 if grep -q 'acvs' "${GET_CGROUP:-/proc/self/cgroup}" 2>/dev/null && command -v systemd-run >/dev/null 2>&1; then
     case " $* " in *" -y "*) ;; *)
-        printf 'MPC restarts to load Cloud Sync: save your project first. Continue? [y/N] '
+        printf 'The MPC restarts to load Cloud Sync. Save your project first. Continue? [y/N] '
         read -r a || a=
         case "$a" in y|Y|yes) ;; *) echo "Nothing was installed."; return 0 ;; esac ;;
     esac
     trap - EXIT
-    echo "Installing. MPC restarts in a few seconds; then open MENU and tap Cloud Sync."
+    echo "Installing. The MPC restarts in a few seconds. Then press Menu and tap Cloud Sync."
     systemd-run --quiet --collect --unit "mpccloudsync-install-$$" sh -c 'd=$1; shift; sh "$d/finish.sh" -y "$@"; rm -rf "$d"' sh "$W" "$@"
     return 0
 fi

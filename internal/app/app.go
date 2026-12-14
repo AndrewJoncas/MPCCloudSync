@@ -478,7 +478,7 @@ func (a *App) env(acct string) vault.Env {
 			ac := a.accounts[acct]
 			a.mu.Unlock()
 			if ac == nil {
-				return "", errors.New("the account was removed")
+				return "", errors.New("The account was removed.")
 			}
 			return ac.prov.HashFile(r)
 		},
@@ -628,7 +628,7 @@ func (a *App) mount(rt *rootRT) {
 	}
 	dir := s.MountPath
 	if dir == "" {
-		rt.mountErr = "no place in the browser yet"
+		rt.mountErr = "Not in the Browser yet."
 		return
 	}
 	if device.IsMountPoint(dir) {
@@ -644,7 +644,7 @@ func (a *App) mount(rt *rootRT) {
 		return
 	} else if n > 0 {
 		rt.r.Adopt()
-		a.emit(vault.Event{Time: time.Now(), Root: s.ID, Kind: "info", Text: fmt.Sprintf("%d items saved while the cloud wasn't running were taken in", n)})
+		a.emit(vault.Event{Time: time.Now(), Root: s.ID, Kind: "info", Text: fmt.Sprintf("Added %d items saved while Cloud Sync wasn't running", n)})
 	}
 	srv, err := rt.r.Mount(dir)
 	if err != nil {
@@ -743,7 +743,7 @@ func (a *App) takeStray(r *vault.Root, dir string) (int, error) {
 			to = filepath.Join(r.FilesDir(), fmt.Sprintf("%s (MPC %s)%s", strings.TrimSuffix(e.Name(), ext), time.Now().Format("2006-01-02 1504"), ext))
 		}
 		if err := os.Rename(from, to); err != nil {
-			return n, fmt.Errorf("can't take in %s: %v", from, err)
+			return n, fmt.Errorf("Couldn't add %s. Details: %v", from, err)
 		}
 		n++
 	}
@@ -878,7 +878,7 @@ func (a *App) Snapshot() Snapshot {
 			FreeUpDays: sp.FreeUpDays, Problem: "Its drive (" + filepath.Base(sp.Drive) + ") isn't connected",
 			Status: vault.Status{State: "waiting"}}
 		if a.isInternal(sp.Drive) || a.isInternal(sp.StoreDir) || a.isInternal(sp.LocalPath) || a.isInternal(sp.MountPath) {
-			v.Problem = "On the MPC's internal drive: not supported in this version"
+			v.Problem = "Folders on the MPC's internal drive aren't supported."
 			v.Status.State = "internal"
 		}
 		if sp.Kind == vault.KindBackup {

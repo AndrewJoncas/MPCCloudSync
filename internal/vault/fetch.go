@@ -57,7 +57,7 @@ func (r *Root) Fetch(ctx context.Context, p string) error {
 
 func (r *Root) download(ctx context.Context, p string, e *Entry, rid string, size int64, hash string, mtime time.Time) error {
 	if rid == "" {
-		return fmt.Errorf("%s is not in the cloud yet", p)
+		return fmt.Errorf("%s hasn't synced to the cloud yet.", p)
 	}
 	prov, err := r.provider()
 	if err != nil {
@@ -105,13 +105,13 @@ func (r *Root) download(ctx context.Context, p string, e *Entry, rid string, siz
 	}
 	if pw.n != size {
 		os.Remove(part)
-		return fmt.Errorf("download of %s: got %d bytes, expected %d", p, pw.n, size)
+		return fmt.Errorf("The download of %s stopped at %d of %d bytes.", p, pw.n, size)
 	}
 	if hash != "" {
 		if got := r.hashFile(part); got != hash {
 			os.Remove(part)
 			os.Remove(tagFile)
-			return fmt.Errorf("download of %s: content check failed", p)
+			return fmt.Errorf("The download of %s failed its content check.", p)
 		}
 	}
 	if !mtime.IsZero() {
@@ -133,7 +133,7 @@ func (r *Root) download(ctx context.Context, p string, e *Entry, rid string, siz
 	if cur == nil || cur.RID != rid || cur.ETag != etag || cur.Dirty {
 		os.Remove(part)
 		os.Remove(tagFile)
-		return errors.New("the file changed while it was downloading; try again")
+		return errors.New("The file changed while it was downloading. Try again.")
 	}
 	dst := r.local(p)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -200,7 +200,7 @@ func (r *Root) prefetch(ctx context.Context) {
 			if cloud.Temporary(err) || errors.Is(err, cloud.ErrAuth) {
 				return
 			}
-			r.emit("error", p, "Download failed: "+err.Error(), 0)
+			r.emit("error", p, "Download failed. Open the file to try again. Details: "+err.Error(), 0)
 		}
 	}
 }

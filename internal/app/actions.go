@@ -45,9 +45,9 @@ func (a *App) StartSignIn(provider string) {
 			msg := err.Error()
 			switch {
 			case errors.Is(err, msauth.ErrNoClient):
-				msg = "No app ID is set up for this service yet (see SETUP.md)"
+				msg = "No app ID is set up for this service. See SETUP.md."
 			case errors.Is(err, msauth.ErrDeclined):
-				msg = "Sign-in was declined"
+				msg = "You declined access, so Cloud Sync isn't signed in."
 			case errors.Is(err, msauth.ErrExpired):
 				msg = "The code expired. Try again."
 			case errors.Is(err, context.Canceled):
@@ -55,9 +55,9 @@ func (a *App) StartSignIn(provider string) {
 			default:
 				var oe *msauth.OAuthError
 				if errors.As(err, &oe) && strings.Contains(oe.Desc, "AADSTS") {
-					msg = "Microsoft refused the sign-in: " + oe.Error()
+					msg = "Microsoft didn't allow the sign in. Details: " + oe.Error()
 					if strings.Contains(oe.Desc, "AADSTS50105") || strings.Contains(oe.Desc, "AADSTS65001") || strings.Contains(oe.Desc, "AADSTS90094") {
-						msg = "Your organization needs an admin to approve this app first"
+						msg = "Your organization requires an administrator to approve MPC Cloud Sync first."
 					}
 				}
 			}
@@ -96,7 +96,7 @@ func (a *App) CancelSignIn() {
 
 // ErrNoDriveAccess: a Google sign-in that didn't grant access to Drive.
 var ErrNoDriveAccess = errors.New("Google didn't give MPC Cloud Sync access to Google Drive. Try again, and on the " +
-	"approval page allow access to the Google Drive files MPC Cloud Sync creates")
+	"approval page, allow access to the Google Drive files that MPC Cloud Sync creates.")
 
 func (a *App) finishSignIn(ctx context.Context, provider string, tok msauth.Token) (string, error) {
 	if provider == "gdrive" && tok.Scope != "" && !strings.Contains(" "+tok.Scope+" ", " "+msauth.GoogleDriveScope+" ") {
@@ -236,9 +236,9 @@ func (a *App) RemoveAccount(id string, bringBack bool) error {
 
 // ErrInternal: version 1 works on SD cards and external drives only, never the MPC's own internal drive.
 // ErrNoGoogleCloudFolders: Google's device sign-in only allows drive.file, which can't see folders already in a Drive.
-var ErrNoGoogleCloudFolders = errors.New("Google Drive can't show folders that were already in your Drive yet: use + MPC folder to back up your own folders")
+var ErrNoGoogleCloudFolders = errors.New("Google Drive can't show folders that are already in your Drive. To sync your MPC folders, use + MPC folder.")
 
-var ErrInternal = errors.New("this version works on SD cards and external drives only, not the MPC's internal drive")
+var ErrInternal = errors.New("Cloud Sync supports SD cards and USB drives only, not the MPC's internal drive.")
 
 // Drives lists the drives Cloud Sync may use: SD cards and external drives that can be written to.
 func (a *App) Drives() []device.Drive {
@@ -279,7 +279,7 @@ func (a *App) external(p string) (device.Drive, error) {
 			return d, nil
 		}
 	}
-	return device.Drive{}, errors.New("that isn't on an SD card or external drive that's connected and writable")
+	return device.Drive{}, errors.New("That folder isn't on a connected SD card or USB drive that Cloud Sync can write to.")
 }
 
 // SetStorageDrive picks the drive for downloaded cloud files and the Cloud folder. Only before any cloud folder exists.
@@ -287,13 +287,13 @@ func (a *App) SetStorageDrive(p string) error {
 	if d, err := a.external(p); err != nil {
 		return err
 	} else if d.Path != p {
-		return errors.New("choose the drive itself")
+		return errors.New("Choose the drive itself, not a folder on it.")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, s := range a.cfg.Roots {
 		if s.Kind == vault.KindCloud {
-			return errors.New("remove the cloud folders first: their files live on the current drive")
+			return errors.New("Remove your Cloud Folders first. Their files are on the current drive.")
 		}
 	}
 	a.cfg.StorageDrive = p
@@ -305,7 +305,7 @@ func (a *App) SetStorageDrive(p string) error {
 // cloudDir is where cloud folders appear in the browser (a.mu held).
 func (a *App) cloudDir() (string, error) {
 	if a.cfg.StorageDrive == "" {
-		return "", errors.New("choose a drive for cloud files first")
+		return "", errors.New("Choose a drive for cloud files first.")
 	}
 	if a.isInternal(a.cfg.StorageDrive) {
 		return "", ErrInternal
@@ -318,7 +318,7 @@ func (a *App) cloudDir() (string, error) {
 	if fi, err := os.Stat(a.cfg.StorageDrive); err == nil && fi.IsDir() {
 		return filepath.Join(a.cfg.StorageDrive, "Cloud"), nil
 	}
-	return "", errors.New("the drive for cloud files isn't connected")
+	return "", errors.New("The drive for cloud files isn't connected.")
 }
 
 func (a *App) storeDir(onDrive, id string) string {
@@ -451,12 +451,12 @@ func (a *App) AddCloudFolder(acct, remotePath string, keepLocal bool) error {
 	for _, s := range a.cfg.Roots {
 		if s.Account == acct && s.Kind == vault.KindCloud && strings.EqualFold(s.RemotePath, remotePath) {
 			a.mu.Unlock()
-			return errors.New("that folder is already in the browser")
+			return errors.New("That folder is already in the Browser.")
 		}
 	}
 	a.mu.Unlock()
 	if ac == nil {
-		return errors.New("no such account")
+		return errors.New("That account isn't signed in.")
 	}
 	if err != nil {
 		return err
@@ -484,7 +484,7 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 	local = filepath.Clean(local)
 	fi, err := os.Stat(local)
 	if err != nil || !fi.IsDir() {
-		return errors.New("that folder isn't there")
+		return errors.New("That folder no longer exists.")
 	}
 	if _, err := a.external(local); err != nil {
 		return err
@@ -493,7 +493,7 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 	if kind == vault.KindCloudBacked {
 		base := filepath.Base(local)
 		if mr == local || (filepath.Dir(local) == mr && (base == "MPC Documents" || base == "Force Documents")) {
-			return errors.New("pick a folder inside the drive, not the whole drive")
+			return errors.New("Choose a folder on the drive, not the whole drive.")
 		}
 	}
 	a.mu.Lock()
@@ -506,17 +506,17 @@ func (a *App) AddWorkingFolder(acct, local string, kind vault.Kind) error {
 			}
 			if local == p || strings.HasPrefix(local, p+"/") || strings.HasPrefix(p, local+"/") {
 				a.mu.Unlock()
-				return errors.New("that folder overlaps one that is already synced")
+				return errors.New("That folder is inside, or contains, a folder that already syncs.")
 			}
 		}
 	}
 	devName := a.cfg.DeviceName
 	a.mu.Unlock()
 	if ac == nil {
-		return errors.New("no such account")
+		return errors.New("That account isn't signed in.")
 	}
 	if cloudDir != "" && (local == cloudDir || strings.HasPrefix(local, cloudDir+"/")) {
-		return errors.New("that's inside the Cloud folder")
+		return errors.New("That folder is inside the Cloud folder.")
 	}
 	name := filepath.Base(local)
 	base := a.cloudBase(acct) + "/MPCCloudSync/" + devName
@@ -570,10 +570,10 @@ func (a *App) convert(id, acct, name, remote, local, mountRoot string) error {
 		return err
 	}
 	if _, err := os.Stat(files); err == nil {
-		return errors.New("a store for this folder already exists: " + files)
+		return errors.New("Cloud Sync's storage for this folder already exists at " + files + ".")
 	}
 	if err := os.Rename(local, files); err != nil {
-		return fmt.Errorf("couldn't move the folder (is a project from it open?): %w", err)
+		return fmt.Errorf("Couldn't move the folder. Close any project from it and try again. Details: %w", err)
 	}
 	if err := os.Mkdir(local, 0o755); err != nil {
 		os.Rename(files, local)
@@ -597,7 +597,7 @@ func (a *App) convert(id, acct, name, remote, local, mountRoot string) error {
 	rt.r.Adopt()
 	rt.r.Save()
 	a.wakeAccount(acct)
-	a.emit(vault.Event{Time: time.Now(), Root: id, Kind: "info", Text: name + " is now cloud-backed; uploading its files"})
+	a.emit(vault.Event{Time: time.Now(), Root: id, Kind: "info", Text: name + " is now a Cloud Sync Folder. Uploading its files."})
 	return nil
 }
 
@@ -610,7 +610,7 @@ func (a *App) RemoveRoot(id string, force bool) error {
 	a.mu.Unlock()
 	if rt == nil && waiting {
 		if ws.Kind == vault.KindCloudBacked {
-			return errors.New("connect its drive first: its files have to come back to it")
+			return errors.New("Connect the folder's drive first. Its files need to return to it.")
 		}
 		a.mu.Lock()
 		delete(a.waiting, id)
@@ -625,7 +625,7 @@ func (a *App) RemoveRoot(id string, force bool) error {
 		f, failed := a.failed[id]
 		a.mu.Unlock()
 		if !failed {
-			return errors.New("no such folder")
+			return errors.New("That folder isn't syncing.")
 		}
 		return a.removeFailed(f.spec)
 	}
@@ -637,7 +637,7 @@ func (a *App) RemoveRoot(id string, force bool) error {
 		rt.r.Push(pctx)
 		cancel()
 		if rt.r.Status().Pending > 0 {
-			return fmt.Errorf("%d changes aren't in the cloud yet", rt.r.Status().Pending)
+			return fmt.Errorf("%d changes haven't synced yet. Wait for them to finish, then try again.", rt.r.Status().Pending)
 		}
 	}
 	if s.Kind == vault.KindCloudBacked {
@@ -681,7 +681,7 @@ func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
 		a.setBusy(fmt.Sprintf("Bringing %s back to the MPC: %d of %d", s.Label, i+1, len(paths)), float64(i)/float64(len(paths)))
 		if err := rt.r.Fetch(ctx, p); err != nil {
 			a.setBusy("", 0)
-			return fmt.Errorf("couldn't download %s, so %s stays cloud-backed: %w", p, s.Label, err)
+			return fmt.Errorf("Couldn't download %s, so %s remains a Cloud Sync Folder. Details: %w", p, s.Label, err)
 		}
 	}
 	a.setBusy("Putting "+s.Label+" back", 1)
@@ -695,11 +695,11 @@ func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
 			return err
 		}
 		if err := os.Remove(s.MountPath); err != nil {
-			return fmt.Errorf("couldn't clear %s: %w", s.MountPath, err)
+			return fmt.Errorf("Couldn't empty %s. Details: %w", s.MountPath, err)
 		}
 	}
 	if err := os.Rename(rt.r.FilesDir(), s.LocalPath); err != nil {
-		return fmt.Errorf("couldn't put %s back: %w (its files are in %s)", s.Label, err, rt.r.FilesDir())
+		return fmt.Errorf("Couldn't restore %s. Its files are in %s. Details: %w", s.Label, rt.r.FilesDir(), err)
 	}
 	os.RemoveAll(s.StoreDir)
 	a.emit(vault.Event{Time: time.Now(), Kind: "info", Text: s.Label + " is a plain folder on the MPC again"})
@@ -713,7 +713,7 @@ func (a *App) updateSpec(id string, f func(*vault.Spec)) error {
 	rt := a.roots[id]
 	if rt == nil {
 		a.mu.Unlock()
-		return errors.New("no such folder")
+		return errors.New("That folder isn't syncing.")
 	}
 	for i := range a.cfg.Roots {
 		if a.cfg.Roots[i].ID == id {
@@ -737,7 +737,7 @@ func (a *App) SetKeepLocal(id string, on bool) error {
 // SetRootFreeUpDays sets a folder's free-up period (-1 = the default, 0 = never).
 func (a *App) SetRootFreeUpDays(id string, days int) error {
 	if days < -1 || days > MaxFreeUpDays {
-		return fmt.Errorf("pick 1 to %d days", MaxFreeUpDays)
+		return fmt.Errorf("Enter 1 to %d days.", MaxFreeUpDays)
 	}
 	return a.updateSpec(id, func(s *vault.Spec) { s.FreeUpDays = days })
 }
@@ -797,7 +797,7 @@ func (a *App) FreeUpNow(id string) int64 {
 // SetFreeUpDays sets the default free-up period.
 func (a *App) SetFreeUpDays(days int) error {
 	if days < 0 || days > MaxFreeUpDays {
-		return fmt.Errorf("pick 1 to %d days", MaxFreeUpDays)
+		return fmt.Errorf("Enter 1 to %d days.", MaxFreeUpDays)
 	}
 	a.mu.Lock()
 	a.cfg.FreeUpDays = days
@@ -822,11 +822,11 @@ func (a *App) removeFailed(s vault.Spec) error {
 				device.NSUnmount(a.opt.NSHelper, pid, s.MountPath)
 			}
 			if err := os.Remove(s.LocalPath); err != nil && !os.IsNotExist(err) {
-				return fmt.Errorf("couldn't put %s back: %s isn't empty", s.Label, s.LocalPath)
+				return fmt.Errorf("Couldn't restore %s because %s isn't empty.", s.Label, s.LocalPath)
 			}
 			if err := os.Rename(files, s.LocalPath); err != nil {
 				os.Mkdir(s.LocalPath, 0o755)
-				return fmt.Errorf("couldn't put %s back: %v", s.Label, err)
+				return fmt.Errorf("Couldn't restore %s. Details: %v", s.Label, err)
 			}
 		}
 	}
@@ -914,11 +914,11 @@ func (a *App) LeaveOnMPC(rootID string, paths ...string) (int, error) {
 	rt := a.roots[rootID]
 	a.mu.Unlock()
 	if rt == nil {
-		return 0, fmt.Errorf("that folder isn't syncing")
+		return 0, errors.New("That folder isn't syncing.")
 	}
 	n := rt.r.LeaveOnMPC(paths...)
 	if n > 0 {
-		a.emit(vault.Event{Time: time.Now(), Root: rootID, Kind: "info", Text: plural(n, "file left", "files left") + " on the MPC only"})
+		a.emit(vault.Event{Time: time.Now(), Root: rootID, Kind: "info", Text: "Stopped syncing " + plural(n, "file", "files") + "."})
 	}
 	return n, nil
 }
@@ -929,7 +929,7 @@ func (a *App) SyncAgain(rootID string, paths ...string) (int, error) {
 	rt := a.roots[rootID]
 	a.mu.Unlock()
 	if rt == nil {
-		return 0, fmt.Errorf("that folder isn't syncing")
+		return 0, errors.New("That folder isn't syncing.")
 	}
 	return rt.r.SyncAgain(paths...), nil
 }

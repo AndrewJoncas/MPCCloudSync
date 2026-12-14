@@ -95,8 +95,8 @@ type Token struct {
 func (t Token) Valid() bool { return t.Access != "" && time.Until(t.Expiry) > time.Minute }
 
 var (
-	ErrDeclined = errors.New("sign-in was declined")
-	ErrExpired  = errors.New("the code expired before sign-in finished")
+	ErrDeclined = errors.New("access was declined")
+	ErrExpired  = errors.New("the code expired before signing in finished")
 	ErrNoClient = errors.New("no app (client) ID is set up")
 )
 

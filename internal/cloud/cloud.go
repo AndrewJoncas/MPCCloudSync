@@ -76,7 +76,7 @@ var (
 	ErrNotFound     = errors.New("not found")
 	ErrConflict     = errors.New("name already exists")
 	ErrPrecondition = errors.New("changed in the cloud since it was last seen")
-	ErrAuth         = errors.New("sign-in expired")
+	ErrAuth         = errors.New("access expired; sign in again")
 	ErrOffline      = errors.New("no connection")
 	ErrBadName      = errors.New("name not allowed in the cloud")
 )

@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Google Drive folders work (no more \"File not found\"). Tap a folder's status to see why; files that can't sync can be left on the MPC only. Sync history per folder.",
+  "message": "Clearer wording throughout, based on the Microsoft Writing Style Guide. Folder errors now say what happened and what to do, with technical details on a separate line.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

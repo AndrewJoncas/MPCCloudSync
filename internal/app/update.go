@@ -140,7 +140,7 @@ func (a *App) checkUpdates(ctx context.Context) {
 		a.mu.Lock()
 		a.checking = false
 		if err != nil {
-			a.checkErr = "Couldn't reach mpccloudsync.joncas.me (is the MPC online?)"
+			a.checkErr = "Couldn't reach mpccloudsync.joncas.me. Check that the MPC is connected to the internet."
 		} else {
 			a.latest, a.checkedAt, a.checkErr = l, time.Now(), ""
 		}

@@ -9,9 +9,9 @@ echo "Stopping the Cloud Sync service..."
 systemctl stop mpccloudsync 2>/dev/null || true
 pkill -f "$D/mpccloudsyncd" 2>/dev/null || true
 sleep 1
-echo "Stopping sync (nothing is downloaded: files in the cloud stay there)..."
+echo "Stopping syncing without downloading anything. Files in the cloud remain there."
 if ! "$D/mpccloudsyncd" --dir "$D" --restore; then
-    echo "Couldn't stop syncing every folder (see above). The add-in wasn't removed." >&2
+    echo "Couldn't stop syncing every folder. The messages above say why. MPC Cloud Sync wasn't removed." >&2
     exit 1
 fi
 # sign-ins and settings go too: nothing of the add-in's is left on the MPC
@@ -19,5 +19,5 @@ rm -rf "$D/accounts" "$D/config.json" "$D"/*.json.tmp 2>/dev/null
 rm -f /data/mpc-addins/modeslot.d/mpccloudsync.slot
 rmdir /data/mpc-addins/modeslot.d 2>/dev/null || true
 rm -rf /run/openmpc-page/slots/mpccloudsync
-echo "Removing the addin..."
+echo "Removing MPC Cloud Sync..."
 exec sh "$D/uninstall.sh" "$@"

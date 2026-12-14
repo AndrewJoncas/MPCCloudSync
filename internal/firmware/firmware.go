@@ -23,8 +23,8 @@ var Known = map[string]string{
 
 // Need is what to tell someone whose firmware isn't supported: what works and what to do, in plain words. The build
 // itself goes on a line of its own, for bug reports.
-const Need = "This MPC's firmware isn't one MPC Cloud Sync supports yet. It works on MPC OS 3.10.1. " +
-	"If you're on a newer version, check mpccloudsync.joncas.me for an update."
+const Need = "MPC Cloud Sync works only with MPC OS 3.10.1, and this MPC has a different version. " +
+	"For newer versions, go to mpccloudsync.joncas.me."
 
 // Check finds the MPC program and says whether its build is supported, and which it is.
 func Check() (ok bool, label string, err error) {

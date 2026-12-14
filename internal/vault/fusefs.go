@@ -139,7 +139,7 @@ func (n *node) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, s
 	h, err := n.r.OpenFile(fctx, n.rel(), int(flags)&^syscall.O_APPEND)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			n.r.emit("error", n.rel(), "Couldn't open: "+describe(err), 0)
+			n.r.emit("error", n.rel(), "Couldn't open the file. "+describe(err), 0)
 		}
 		return nil, 0, toErrno(err)
 	}
@@ -149,11 +149,11 @@ func (n *node) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, s
 func describe(err error) string {
 	switch {
 	case errors.Is(err, cloud.ErrOffline):
-		return "no connection to the cloud"
+		return "The MPC isn't connected to the internet."
 	case errors.Is(err, cloud.ErrAuth):
-		return "the account needs to sign in again"
+		return "Sign in to the account again."
 	}
-	return err.Error()
+	return "Details: " + err.Error()
 }
 
 func (n *node) Create(ctx context.Context, name string, flags uint32, mode uint32, out *fuse.EntryOut) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {

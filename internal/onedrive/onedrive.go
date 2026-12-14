@@ -529,10 +529,10 @@ func nameProblem(name string) string {
 	case strings.TrimSpace(name) != name:
 		return "it starts or ends with a space"
 	case strings.HasSuffix(name, "."):
-		return "it ends with a dot"
+		return "it ends with a period"
 	}
 	if i := strings.IndexAny(name, "\"*:<>?/\\|"); i >= 0 {
-		return "it has a " + string(name[i]) + " in it (not allowed: \" * : < > ? / \\ |)"
+		return "it contains \"" + string(name[i]) + "\""
 	}
 	base := strings.ToUpper(name)
 	if i := strings.IndexByte(base, '.'); i >= 0 {
@@ -541,13 +541,13 @@ func nameProblem(name string) string {
 	switch base {
 	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
 		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-		return base + " is a name Windows keeps for itself"
+		return base + " is a name Windows reserves"
 	}
 	switch {
 	case strings.HasPrefix(name, "~$"):
-		return "names starting with ~$ are kept for Office's temporary files"
+		return "names that start with ~$ are reserved for Office temporary files"
 	case strings.EqualFold(name, "desktop.ini"), strings.EqualFold(name, ".lock"):
-		return name + " is kept for OneDrive's own use"
+		return name + " is reserved for OneDrive"
 	}
 	return ""
 }

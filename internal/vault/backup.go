@@ -148,7 +148,9 @@ func (r *Root) Watch(ctx context.Context, interval time.Duration) {
 		return
 	}
 	if err := r.Scan(); err != nil {
-		r.setState("error", "Can't read "+r.Spec.LocalPath+": "+err.Error())
+		r.mu.Lock()
+		r.state, r.detail, r.tech = "error", "Can't read this folder on the MPC. Check that its drive is connected.", err.Error()
+		r.mu.Unlock()
 	}
 	w, err := fsnotify.NewWatcher()
 	if err == nil {

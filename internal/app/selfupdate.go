@@ -32,7 +32,7 @@ type InstallView struct {
 }
 
 // ErrUpdateBusy: Update now is already running.
-var ErrUpdateBusy = errors.New("an update is already under way")
+var ErrUpdateBusy = errors.New("An update is already in progress.")
 
 // arch is this MPC's chip as latest.json names it.
 func (a *App) arch() string {
@@ -58,12 +58,12 @@ func (a *App) PrepareUpdate() error {
 	}
 	if l == nil || !newer(l.Version, a.opt.Version) {
 		a.mu.Unlock()
-		return errors.New("there's no newer version to install")
+		return errors.New("No newer version is available.")
 	}
 	d, ok := l.Downloads[a.arch()]
 	if !ok || d.URL == "" || len(d.SHA256) != 64 {
 		a.mu.Unlock()
-		return errors.New("there's no download of " + l.Version + " for this MPC yet; run the install command again instead")
+		return errors.New("Version " + l.Version + " has no download for this MPC. Run the install command instead.")
 	}
 	a.dropUpdateLocked()
 	a.inst = &InstallView{State: "downloading", Version: l.Version}
@@ -127,11 +127,11 @@ func (a *App) fetchUpdate(version string, d Download) (bool, error) {
 	req.Header.Set("User-Agent", "MPCCloudSync/"+a.opt.Version)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("couldn't download %s (is the MPC online?): %v", version, err)
+		return false, fmt.Errorf("Couldn't download %s. Check that the MPC is connected to the internet. Details: %v", version, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("couldn't download %s: %s", version, resp.Status)
+		return false, fmt.Errorf("Couldn't download %s. Details: %s", version, resp.Status)
 	}
 	const most = 64 << 20
 	a.mu.Lock()
@@ -150,13 +150,13 @@ func (a *App) fetchUpdate(version string, d Download) (bool, error) {
 		a.notify()
 	}}
 	if _, err := io.Copy(io.MultiWriter(h, &buf), pr); err != nil {
-		return false, fmt.Errorf("couldn't download %s: %v", version, err)
+		return false, fmt.Errorf("Couldn't download %s. Details: %v", version, err)
 	}
 	if buf.Len() > most {
-		return false, errors.New("the download is far bigger than expected; nothing was changed")
+		return false, errors.New("The download is much larger than expected. Nothing was changed.")
 	}
 	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), d.SHA256) {
-		return false, errors.New("the download doesn't match its checksum; nothing was changed")
+		return false, errors.New("The download doesn't match its checksum. Nothing was changed.")
 	}
 	pkg, err := unpack(buf.Bytes(), dir, "MPCCloudSync-"+version)
 	if err != nil {
@@ -164,7 +164,7 @@ func (a *App) fetchUpdate(version string, d Download) (bool, error) {
 	}
 	for _, f := range []string{"install.sh", "mpccloudsyncd", "modeslot.so"} {
 		if _, err := os.Stat(filepath.Join(pkg, f)); err != nil {
-			return false, fmt.Errorf("the download is missing %s; nothing was changed", f)
+			return false, fmt.Errorf("The download is missing %s. Nothing was changed.", f)
 		}
 	}
 	// the new version must support this MPC too
@@ -176,7 +176,7 @@ func (a *App) fetchUpdate(version string, d Download) (bool, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return false, fmt.Errorf("%s doesn't run on this MPC: %s", version, firstLine(msg))
+		return false, fmt.Errorf("Version %s doesn't run on this MPC. Details: %s", version, firstLine(msg))
 	}
 	same := sameFile(filepath.Join(pkg, "modeslot.so"), filepath.Join(a.opt.Dir, "modeslot.so"))
 	return !same, nil
@@ -188,14 +188,14 @@ func (a *App) ApplyUpdate() error {
 	a.mu.Lock()
 	if a.inst == nil || a.inst.State != "ready" || a.instDir == "" {
 		a.mu.Unlock()
-		return errors.New("the update isn't ready to install")
+		return errors.New("The update isn't ready to install.")
 	}
 	v, dir, restarts := a.inst.Version, a.instDir, a.inst.RestartsMPC
 	a.mu.Unlock()
 	pkg := filepath.Join(dir, "MPCCloudSync-"+v)
 	for _, p := range []string{pkg, dir, a.opt.Dir} {
 		if strings.ContainsAny(p, "'\n") {
-			return fmt.Errorf("can't install from %q", p)
+			return fmt.Errorf("Can't install from %q.", p)
 		}
 	}
 	// MPC restarts when the shim changed, and starts the new version itself; otherwise only Cloud Sync restarts
@@ -248,12 +248,12 @@ func runDetached(script string) error {
 func unpack(data []byte, dir, top string) (string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return "", fmt.Errorf("the download isn't a zip: %v", err)
+		return "", fmt.Errorf("The download isn't a zip file. Details: %v", err)
 	}
 	for _, f := range zr.File {
 		name := filepath.Clean(f.Name)
 		if name != top && !strings.HasPrefix(name, top+string(filepath.Separator)) || strings.Contains(f.Name, "..") {
-			return "", fmt.Errorf("the download has an unexpected file %q; nothing was changed", f.Name)
+			return "", fmt.Errorf("The download contains an unexpected file, %q. Nothing was changed.", f.Name)
 		}
 		dst := filepath.Join(dir, name)
 		if f.FileInfo().IsDir() {
@@ -263,7 +263,7 @@ func unpack(data []byte, dir, top string) (string, error) {
 			continue
 		}
 		if !f.Mode().IsRegular() {
-			return "", fmt.Errorf("the download has an unexpected entry %q; nothing was changed", f.Name)
+			return "", fmt.Errorf("The download contains an unexpected entry, %q. Nothing was changed.", f.Name)
 		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return "", err

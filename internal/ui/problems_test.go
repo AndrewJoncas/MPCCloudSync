@@ -58,7 +58,7 @@ func TestProblemsScreen(t *testing.T) {
 		os.WriteFile(filepath.Join(s, "20-problems.png"), b, 0o644)
 	}
 	pf := a.Snapshot().Roots[0].ProblemFiles
-	if len(pf) != 2 || !strings.HasSuffix(pf[0].Path, "130?.WAV") || !strings.Contains(pf[0].Why, "it has a ? in it") {
+	if len(pf) != 2 || !strings.HasSuffix(pf[0].Path, "130?.WAV") || !strings.Contains(pf[0].Why, `it contains "?"`) {
 		t.Fatalf("problems: %+v", pf)
 	}
 	tap(u, 28+180, 800-64) // Try again: no harm for a bad name (it stays until renamed)
@@ -70,7 +70,7 @@ func TestProblemsScreen(t *testing.T) {
 		defer u.mu.Unlock()
 		var out []image.Rectangle
 		for _, h := range u.hits {
-			if h.r.Dx() == 240 && h.r.Dy() == 64 {
+			if h.r.Dx() == 300 && h.r.Dy() == 64 {
 				out = append(out, h.r)
 			}
 		}

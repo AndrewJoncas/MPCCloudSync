@@ -792,7 +792,7 @@ func TestUploadFailuresRetry(t *testing.T) {
 		g.fg.FailNext["/v1.0/me/drive/items/"] = 404
 		push()
 	}
-	if pf := r.ProblemFiles(5, false); len(pf) != 1 || pf[0].Path != "b.wav" || pf[0].Why != "The cloud couldn't find where this goes" {
+	if pf := r.ProblemFiles(5, false); len(pf) != 1 || pf[0].Path != "b.wav" || pf[0].Why != "The folder for this file is missing in the cloud." {
 		t.Fatalf("problems: %+v", pf)
 	}
 	if n := r.RetryProblems(); n != 1 {
@@ -832,8 +832,8 @@ func TestNamesTheCloudRefuses(t *testing.T) {
 	g.sync(r)
 	eq(t, remoteList(g.fg, "/P"), []string{"fine.wav"})
 	pf := r.ProblemFiles(10, false)
-	if len(pf) != 2 || pf[0].Path != "CON.wav" || !strings.HasSuffix(pf[0].Why, "CON is a name Windows keeps for itself") ||
-		pf[1].Path != "Vocals." || !pf[1].Dir || !strings.HasSuffix(pf[1].Why, "it ends with a dot") {
+	if len(pf) != 2 || pf[0].Path != "CON.wav" || !strings.HasSuffix(pf[0].Why, "CON is a name Windows reserves") ||
+		pf[1].Path != "Vocals." || !pf[1].Dir || !strings.HasSuffix(pf[1].Why, "it ends with a period") {
 		t.Fatalf("problems: %+v", pf)
 	}
 	if st := r.Status(); st.Pending != 0 || st.Problems != 2 {
@@ -982,5 +982,21 @@ func TestLeftFileSavedStaysLeft(t *testing.T) {
 	}
 	if lf := r.ProblemFiles(5, true); len(lf) != 1 || lf[0].Why != "" {
 		t.Fatalf("left list: %+v", lf)
+	}
+}
+
+// Reasons saved by older versions are shown in today's wording.
+func TestRewordReason(t *testing.T) {
+	for old, want := range map[string]string{
+		"Name not allowed in the cloud: it has a ? in it (not allowed: \" * : < > ? / \\ |)": "Name not allowed in the cloud: it contains \"?\"",
+		"Name not allowed in the cloud: it ends with a dot":                                  "Name not allowed in the cloud: it ends with a period",
+		"Name not allowed in the cloud: CON is a name Windows keeps for itself":              "Name not allowed in the cloud: CON is a name Windows reserves",
+		"The cloud couldn't find where this goes":                                            "The folder for this file is missing in the cloud.",
+		"Name not allowed in the cloud: it contains \"?\"":                                   "Name not allowed in the cloud: it contains \"?\"",
+		"": "",
+	} {
+		if got := rewordReason(old); got != want {
+			t.Errorf("rewordReason(%q) = %q, want %q", old, got, want)
+		}
 	}
 }

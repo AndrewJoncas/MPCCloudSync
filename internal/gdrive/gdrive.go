@@ -78,7 +78,7 @@ func (c *Client) BadName(name string) bool {
 // NameProblem says why Google Drive refuses a name, or "".
 func (c *Client) NameProblem(name string) string {
 	if c.BadName(name) {
-		return "Google Drive can't store that name"
+		return "it has no usable name"
 	}
 	return ""
 }

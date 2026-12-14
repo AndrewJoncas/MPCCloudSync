@@ -57,7 +57,7 @@ func (st *stopScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsh
 	}
 	which := "The folder"
 	if len(rs) > 1 || st.account != "" {
-		which = "Each cloud-backed folder"
+		which = "Each Cloud Sync Folder"
 	}
 	cw := (u.w - 28*3) / 2
 	card := func(i int, title, text, btn string, ok bool, why string, do func()) {
@@ -74,16 +74,16 @@ func (st *stopScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsh
 			}
 		})
 	}
-	leave := fmt.Sprintf("Nothing is downloaded, so it works with no space and no internet. %s becomes a plain folder "+
-		"with the %s already on the MPC (%s). The %s only in the cloud stay there, listed in \"%s\" in the folder.",
+	leave := fmt.Sprintf("Nothing is downloaded, so this works without free space or internet. %s becomes a plain folder "+
+		"with the %s already on the MPC, %s in all. The %s only in the cloud remain there and are listed in \"%s\" in the folder.",
 		which, plural(local, "file", "files"), formatBytes(localBytes), plural(cloudOnly, "file", "files"), app.NoteName)
 	card(0, "Leave them in the cloud", leave, st.verb(), true, "", func() { st.run(u, false) })
 
-	back := fmt.Sprintf("Downloads the %s only in the cloud (%s) first, then %s becomes a plain folder with "+
-		"everything. This can take a while.", plural(cloudOnly, "file", "files"), formatBytes(st.need), lower(which))
+	back := fmt.Sprintf("First downloads the %s only in the cloud, %s in all. Then %s becomes a plain folder with "+
+		"every file. This can take a while.", plural(cloudOnly, "file", "files"), formatBytes(st.need), lower(which))
 	ok, why := true, ""
 	if st.free >= 0 && st.need+64<<20 > st.free {
-		ok, why = false, "Not enough space: the drive has "+formatBytes(st.free)+" free."
+		ok, why = false, "Not enough space. The drive has "+formatBytes(st.free)+" free."
 	}
 	card(1, "Bring everything back", back, "Download and "+lower(st.verb()), ok, why, func() { st.run(u, true) })
 }

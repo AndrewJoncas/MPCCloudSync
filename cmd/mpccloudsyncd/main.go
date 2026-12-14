@@ -52,7 +52,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "can't check the firmware:", err)
 			os.Exit(3)
 		case !ok:
-			fmt.Fprintf(os.Stderr, "%s\n(For a bug report: %s.)\n", firmware.Need, label)
+			fmt.Fprintf(os.Stderr, "%s\nFor a bug report, this MPC is %s.\n", firmware.Need, label)
 			os.Exit(3)
 		}
 		fmt.Println("supported:", label)

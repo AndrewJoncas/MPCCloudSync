@@ -94,7 +94,7 @@ func TestStory(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); time.Sleep(300 * time.Millisecond) }()
 	a.Start(ctx)
-	u := New(a, "1.2.11")
+	u := New(a, "1.2.12")
 	shot := func(name string) {
 		u.mu.Lock()
 		u.toast = ""
@@ -226,7 +226,7 @@ func TestStory(t *testing.T) {
 	shot("13-settings")
 	home()
 	u.mu.Lock()
-	u.Confirm("Bring back to the MPC?", "Every file is downloaded and Projects becomes a plain folder on the MPC again. The copy in OneDrive stays.", "Bring back", true, func() {})
+	u.Confirm("Bring back to the MPC?", "Every file is downloaded, and Projects becomes a plain folder on the MPC again. The copy in OneDrive remains.", "Bring back", true, func() {})
 	u.mu.Unlock()
 	shot("14-confirm")
 }

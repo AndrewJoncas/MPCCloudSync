@@ -1,9 +1,9 @@
 {
-  "version": "1.2.11",
-  "message": "Google Drive folders work (no more \"File not found\"). Tap a folder's status to see why; files that can't sync can be left on the MPC only. Sync history per folder.",
+  "version": "1.2.12",
+  "message": "Clearer wording throughout, based on the Microsoft Writing Style Guide. Folder errors now say what happened and what to do, with technical details on a separate line.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-armv7.zip", "sha256": "1e9047fb6de314cd4348c94a61833f74dd264ff96e53a0b031a5a20bbff768a0"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.11/MPCCloudSync-1.2.11-mpc-aarch64.zip", "sha256": "2f2a4e97c543995a33f8a0ffd0f7d89898ba7833cfc69f85a19c76474f2c7756"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-armv7.zip", "sha256": "7a05997438e6c6786ab4cf7550286eaf01f46faf0985243138d9a6e0a0906b2e"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.12/MPCCloudSync-1.2.12-mpc-aarch64.zip", "sha256": "3898a1380230908544faac164cd24590620efce966f35e72f2cad5cf51a80dc7"}
   }
 }

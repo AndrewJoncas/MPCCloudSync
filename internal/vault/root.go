@@ -75,7 +75,8 @@ type Progress struct {
 // Status is a root's state for the UI.
 type Status struct {
 	State                 string // "ok", "listing", "syncing", "offline", "signin", "paused", "error", "starting"
-	Detail                string
+	Detail                string // what to tell the person, in plain words
+	Tech                  string // the technical detail behind an error, for a Details line
 	Files, Folders        int
 	LocalFiles, CloudOnly int
 	LocalBytes, AllBytes  int64
@@ -118,6 +119,7 @@ type Root struct {
 	claimed   map[string]bool // jobs running now (Push)
 	state     string
 	detail    string
+	tech      string // Status.Tech
 	lastSync  time.Time
 	dirtyIx   bool
 	ready     bool
@@ -161,6 +163,7 @@ func Open(spec Spec, env Env) (*Root, error) {
 		}
 	}
 	for _, e := range r.ix.Entries { // files set aside as can't sync get another go at each start (unless left)
+		e.Err = rewordReason(e.Err)
 		if e.Err != "" && !IsNameProblem(e.Err) && !e.Left {
 			e.Err = ""
 		}
@@ -226,8 +229,35 @@ func (r *Root) Save() error {
 
 func (r *Root) setState(state, detail string) {
 	r.mu.Lock()
-	r.state, r.detail = state, detail
+	r.state, r.detail, r.tech = state, detail, ""
 	r.mu.Unlock()
+}
+
+// setError shows an error in plain words, with the technical text kept for a Details line.
+func (r *Root) setError(err error) {
+	msg, tech := Explain(err)
+	r.mu.Lock()
+	r.state, r.detail, r.tech = "error", msg, tech
+	r.mu.Unlock()
+}
+
+// Explain turns a sync error into what to tell the person (what happened, what to do) and the technical text.
+func Explain(err error) (msg, tech string) {
+	tech = err.Error()
+	var he *cloud.HTTPError
+	switch {
+	case errors.Is(err, cloud.ErrNotFound):
+		msg = "Can't find this folder in the cloud. Nothing was uploaded. Cloud Sync tries again in a minute, or tap Sync now."
+	case errors.Is(err, cloud.ErrPrecondition):
+		msg = "A file changed in the cloud while it was syncing. Cloud Sync tries again in a minute."
+	case errors.As(err, &he) && (he.Status == 401 || he.Status == 403):
+		msg = "The cloud refused access to this folder. Cloud Sync tries again in a minute. If this continues, sign out and sign in again."
+	case errors.As(err, &he) && he.Status >= 500:
+		msg = "The cloud service isn't responding. Cloud Sync tries again in a minute."
+	default:
+		msg = "Can't sync this folder right now. Cloud Sync tries again in a minute, or tap Sync now."
+	}
+	return msg, tech
 }
 
 // RetryProblems clears every file's can't-sync mark so the next push tries them again (Sync now, Try again, start).
@@ -337,7 +367,7 @@ func (r *Root) Paused() bool {
 func (r *Root) Status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st := Status{State: r.state, Detail: r.detail, LastSync: r.lastSync}
+	st := Status{State: r.state, Detail: r.detail, Tech: r.tech, LastSync: r.lastSync}
 	if r.Spec.Paused {
 		st.State = "paused"
 	}
@@ -451,7 +481,7 @@ func (r *Root) ensureRemoteRoot(ctx context.Context, p cloud.Provider) (string, 
 				return "", err
 			}
 			if !it.Folder {
-				return "", fmt.Errorf("%q in the cloud is a file, not a folder", seg)
+				return "", fmt.Errorf("%q in the cloud is a file, not a folder.", seg)
 			}
 			found = &it
 		}
@@ -602,7 +632,7 @@ func (r *Root) ApplyChanges(items []cloud.Item) {
 func (r *Root) applyLocked(it cloud.Item, listing bool) {
 	if it.ID == r.ix.RootRID {
 		if it.Deleted {
-			r.state, r.detail = "error", "The cloud folder was deleted"
+			r.state, r.detail, r.tech = "error", "This folder was deleted in the cloud. Nothing on the MPC was changed.", ""
 		}
 		return
 	}
@@ -770,7 +800,7 @@ func (r *Root) remoteGoneLocked(p string) {
 	if e.Dirty {
 		r.ix.setRID(p, "")
 		e.ETag, e.Hash, e.Moved = "", "", false
-		r.emit("conflict", p, "Deleted in the cloud but changed on the MPC: kept and uploaded again", 0)
+		r.emit("conflict", p, "Deleted in the cloud but changed on the MPC. The MPC's version was uploaded again.", 0)
 		return
 	}
 	if r.open[e] > 0 {
@@ -821,7 +851,7 @@ func (r *Root) applyBackupLocked(it cloud.Item, known bool, oldPath, newPath str
 		}
 		// someone changed the backup copy in the cloud: keep theirs, the MPC's goes up as a conflict copy when it changes
 		e.ETag, e.Hash = it.ETag, it.Hash
-		r.emit("conflict", oldPath, "The cloud copy of a backed-up file was changed elsewhere", 0)
+		r.emit("conflict", oldPath, "The cloud copy was changed somewhere else. It was kept, and the MPC's version uploads as a conflict copy the next time it changes.", 0)
 		return
 	}
 	e.ETag = it.ETag
@@ -865,7 +895,7 @@ func (r *Root) splitConflictLocked(p string, e *Entry) {
 		r.ix.setRID(p, rid)
 	}
 	r.conflictN++
-	r.emit("conflict", q, "Changed on the MPC and in the cloud: both kept", 0)
+	r.emit("conflict", q, "Changed on the MPC and in the cloud. Both versions were kept.", 0)
 }
 
 // conflictMoveLocked moves whatever is at p (file or folder, with its contents) to a conflict name, as unsynced.
@@ -883,7 +913,7 @@ func (r *Root) conflictMoveLocked(p string, e *Entry) {
 		}
 	}
 	r.conflictN++
-	r.emit("conflict", q, "Same name on the MPC and in the cloud: both kept", 0)
+	r.emit("conflict", q, "A file with this name was on the MPC and in the cloud. Both were kept.", 0)
 }
 
 func (r *Root) renameLocalLocked(p, q string) {
@@ -1007,7 +1037,7 @@ func (r *Root) Run(ctx context.Context) {
 			case ctx.Err() != nil:
 				return
 			default:
-				r.setState("error", err.Error())
+				r.setError(err)
 			}
 			if err == nil {
 				r.prefetch(ctx)
@@ -1163,6 +1193,37 @@ func underAny(p string, dirs []string) bool {
 // files are never renamed: a project finds its samples by name.
 const NameNotAllowed = "Name not allowed in the cloud"
 
+var (
+	oldReasons = map[string]string{
+		"it ends with a dot":                                           "it ends with a period",
+		"The cloud couldn't find where this goes":                      "The folder for this file is missing in the cloud.",
+		"Something with this name is already in the cloud":             "A file with this name is already in the cloud.",
+		"names starting with ~$ are kept for Office's temporary files": "names that start with ~$ are reserved for Office temporary files",
+		"Google Drive can't store that name":                           "it has no usable name",
+	}
+)
+
+// rewordReason brings a can't-sync reason saved by an older version up to today's wording.
+func rewordReason(why string) string {
+	prefix, reason := "", why
+	if IsNameProblem(why) {
+		prefix, reason = NameNotAllowed+": ", strings.TrimPrefix(strings.TrimPrefix(why, NameNotAllowed), ": ")
+	}
+	if n, ok := oldReasons[reason]; ok {
+		reason = n
+	} else if c, ok := strings.CutPrefix(reason, "it has a "); ok && len(c) > 1 && strings.HasPrefix(c[1:], " in it (not allowed: ") {
+		reason = "it contains \"" + c[:1] + "\""
+	} else if b, ok := strings.CutSuffix(reason, " is a name Windows keeps for itself"); ok {
+		reason = b + " is a name Windows reserves"
+	} else if b, ok := strings.CutSuffix(reason, " is kept for OneDrive's own use"); ok {
+		reason = b + " is reserved for OneDrive"
+	}
+	if prefix != "" && reason != "" {
+		return prefix + reason
+	}
+	return reason
+}
+
 // IsNameProblem reports a reason that is about the name (retrying doesn't help; only a rename would).
 func IsNameProblem(why string) bool { return strings.HasPrefix(why, NameNotAllowed) }
 
@@ -1171,15 +1232,11 @@ func shortErr(err error) string {
 	case errors.Is(err, cloud.ErrBadName):
 		return NameNotAllowed
 	case errors.Is(err, cloud.ErrNotFound):
-		return "The cloud couldn't find where this goes"
+		return "The folder for this file is missing in the cloud."
 	case errors.Is(err, cloud.ErrConflict):
-		return "Something with this name is already in the cloud"
+		return "A file with this name is already in the cloud."
 	}
-	s := err.Error()
-	if len(s) > 80 {
-		s = s[:80]
-	}
-	return s
+	return "The upload failed 3 times in a row."
 }
 
 func depth(p string) int {
@@ -1282,7 +1339,7 @@ func (r *Root) runJob(ctx context.Context, p cloud.Provider, j job) error {
 		}
 		if errors.Is(err, cloud.ErrPrecondition) {
 			// changed in the cloud after the MPC deleted it: keep the cloud's version
-			r.emit("conflict", j.tomb.Path, "Deleted on the MPC but changed in the cloud: the cloud copy was kept", 0)
+			r.emit("conflict", j.tomb.Path, "Deleted on the MPC but changed in the cloud. The cloud copy was kept.", 0)
 			err = nil
 		}
 		if err != nil {
@@ -1303,7 +1360,7 @@ func (r *Root) runJob(ctx context.Context, p cloud.Provider, j job) error {
 				r.markDirty()
 			}
 			r.mu.Unlock()
-			r.emit("error", j.path, "Folder not uploaded: "+p.NameProblem(name), 0)
+			r.emit("error", j.path, "Folder not uploaded because "+p.NameProblem(name)+".", 0)
 			return nil
 		}
 		r.mu.Lock()
@@ -1349,7 +1406,7 @@ func (r *Root) runJob(ctx context.Context, p cloud.Provider, j job) error {
 				q := r.conflictName(j.path)
 				r.renameLocalLocked(j.path, q)
 				r.ix.move(j.path, q)
-				r.emit("conflict", q, "Same name already in the cloud: renamed", 0)
+				r.emit("conflict", q, "A file with this name is already in the cloud. The MPC's version was uploaded as a conflict copy.", 0)
 				r.markDirty()
 			}
 			r.mu.Unlock()
@@ -1422,7 +1479,7 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 		e.Err = NameNotAllowed + ": " + p.NameProblem(baseOf(rel))
 		r.markDirty()
 		r.mu.Unlock()
-		r.emit("error", rel, "Not uploaded: the name has characters the cloud doesn't allow", 0)
+		r.emit("error", rel, "Not uploaded because "+p.NameProblem(baseOf(rel))+".", 0)
 		return nil
 	}
 	f, err := os.Open(r.local(rel))
@@ -1484,7 +1541,7 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 			r.forgetRemoteSubtreeLocked(parentOf(rel))
 			r.markDirty()
 			r.mu.Unlock()
-			r.emit("info", parentOf(rel), "The folder was gone from the cloud: making it again", 0)
+			r.emit("info", parentOf(rel), "The folder was missing in the cloud. Cloud Sync is creating it again.", 0)
 			return nil
 		}
 		return err
@@ -1505,7 +1562,7 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 					e.ETag, e.Hash = "", it2.Hash
 					e.Dirty = false
 					r.noteLocalStat(rel, e)
-					r.emit("conflict", q, "The cloud copy was changed elsewhere: the MPC's version was uploaded beside it", 0)
+					r.emit("conflict", q, "The cloud copy was changed somewhere else. The MPC's version was uploaded beside it as a conflict copy.", 0)
 				}
 				r.markDirty()
 				r.mu.Unlock()

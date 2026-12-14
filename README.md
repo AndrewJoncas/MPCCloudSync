@@ -1,36 +1,32 @@
 # MPC Cloud Sync
 
-OneDrive and Google Drive on a standalone Akai MPC, as a startup add-in with its own **Cloud Sync** tile in MENU.
+MPC Cloud Sync adds OneDrive and Google Drive to a standalone Akai MPC. It runs as a startup add-in with its own **Cloud Sync** tile in **Menu**.
 
-**Website, setup and user manual: https://mpccloudsync.joncas.me** · [Download](https://github.com/AndrewJoncas/MPCCloudSync/releases/latest) · [Privacy policy](https://mpccloudsync.joncas.me/privacy.html)
+**Website, setup guide and user manual: https://mpccloudsync.joncas.me** · [Download](https://github.com/AndrewJoncas/MPCCloudSync/releases/latest) · [Privacy policy](https://mpccloudsync.joncas.me/privacy.html)
 
-**Install:** on the MPC, as root over SSH or in MENU > Developer:
+## Install
+
+On the MPC's command line, as root over SSH or through **Menu** > **Developer**, enter this command:
 
 ```
 wget -qO- mpccloudsync.joncas.me/i | sh
 ```
 
-- **Cloud folders in the browser (OneDrive).** Pick OneDrive folders. They show up in the MPC's normal browser
-  (*SD card or USB drive → Cloud → OneDrive → …*). Every file is listed, but nothing downloads until MPC opens it.
-- **MPC folders kept in the cloud (OneDrive or Google Drive),** chosen per folder:
-  - **Keep backed up:** the folder stays as it is, and changes are copied up as they happen.
-  - **Cloud-backed:** the folder stays in the same place, but files not opened for N days (30 by default) leave the MPC
-    once they're safely in the cloud. They come back the moment they're opened.
-- **Sign-in with a QR code.** No typing on the MPC. Personal, work and school Microsoft accounts and any Google account,
-  several at once.
-- **Conflicts keep both.** The MPC's version is saved as `name (MPC conflict <date>).ext`.
-- **MPC OS 3.10.1 only,** the version with app tiles in MENU. The installer checks the MPC's build and refuses any other,
-  and on any other build the service doesn't start.
-- **Update check and install count.** Once a day it asks the website for the newest version number and says so on
-  the MPC when there's a newer one (`docs/latest.json`). It also posts a random install number, the version and the CPU
-  to a Google Form whose Sheet counts installs per version. Nothing else is sent. On by default; one switch in Settings
-  turns both off.
-- **SD cards and USB drives only.** The MPC's internal drive is never used.
+## Features
 
-Google Drive is limited to MPC folders because Google's device sign-in only allows the `drive.file` scope (the app sees
-only files it created), so folders already in someone's Drive can't be listed.
+- **Cloud Folders (OneDrive)** Choose OneDrive folders, and they appear in the MPC's Browser, in *SD card or USB drive › Cloud › OneDrive*. Every file is listed, and a file downloads only when the MPC opens it.
+- **Backup Folders (OneDrive or Google Drive)** The folder remains as it is on the MPC, and each change is copied to the cloud.
+- **Cloud Sync Folders (OneDrive or Google Drive)** The folder remains in the same place, and files not opened for a set number of days, 365 by default, are removed from the MPC after they're safely in the cloud. They download when opened.
+- **QR code sign-in** You never type on the MPC. Personal, work and school Microsoft accounts and any Google account are supported, several at a time.
+- **Conflicts keep both versions** The MPC's version is saved as `name (MPC conflict <date>).ext`.
+- **Files that can't sync** A file the cloud refuses, such as a name OneDrive doesn't allow, is never renamed. It's listed with the reason, and you can stop syncing it so it remains on the MPC only.
+- **MPC OS 3.10.1 only** The installer checks the MPC's build and installs nothing on other builds, and the service doesn't start on them.
+- **Update check and install count** Once a day, Cloud Sync checks the website for a newer version (`docs/latest.json`) and tells you on the MPC when one is available. It also sends a random install number, the version and the chip type to a Google Form whose sheet counts installations by version. Nothing else is sent. Both are on by default, and one switch in **Settings** turns both off.
+- **SD cards and USB drives only** The MPC's internal drive is never used.
 
-Building your own with your own app registrations: **[SETUP.md](SETUP.md)**. License: MIT.
+Google Drive supports MPC folders only. Google's device sign-in allows only the `drive.file` scope, so the app sees only the files it creates and can't list folders already in someone's Drive.
+
+To build MPC Cloud Sync with your own app registrations, see **[SETUP.md](SETUP.md)**. MPC Cloud Sync uses the MIT license.
 
 ## How it fits on the MPC
 
@@ -55,35 +51,33 @@ mpccloudsyncd (Go, static)
 
 | Path | What |
 |---|---|
-| `cmd/mpccloudsyncd` | the daemon (`go run -tags demo ./cmd/mpccloudsyncd --demo` runs it against a built-in fake OneDrive, with the screens in a browser at localhost:8791; release builds leave the demo out) |
-| `internal/msauth` | device code flow, token refresh |
-| `internal/onedrive` | Microsoft Graph client: items, children, root delta, ranged downloads, uploads, mkdir, move, delete |
-| `internal/qxhash` | QuickXorHash (OneDrive's content hash) |
-| `internal/vault` | one synced folder: index, local copies, FUSE file system, push/pull, conflicts, free-up, backup scanning |
-| `internal/app` | accounts, folders, mounts, drives, settings: what the UI drives |
-| `internal/device` | the MPC's drives, MPC's pid and mount namespace, FUSE |
-| `internal/ui` | the tile's screens |
-| `internal/web` | the screens in a browser, for `--demo` only |
-| `internal/firmware` | which MPC builds are supported (the shim's profiles, by build-id) |
-| `internal/fakegraph` | an in-memory stand-in for Microsoft sign-in and OneDrive (tests and `--demo`) |
-| `helper/nsmount.c` | the namespace mount helper |
-| `shim/` | the mode slot shim, vendored from open-mpc/plugin-manager with two changes: several tiles from one shim, and another addin's `page.png` no longer taken for the Plugin Manager's |
-| `upstream/` | those two changes as patches for open-mpc/plugin-manager, to apply in order (`git am upstream/*.patch`) |
-| `packaging/` | addin manifest, tile registration, start and uninstall scripts |
+| `cmd/mpccloudsyncd` | The daemon. `go run -tags demo ./cmd/mpccloudsyncd --demo` runs it against a built-in fake OneDrive and shows the screens in a web browser at localhost:8791. Release builds leave out the demo. |
+| `internal/msauth` | Device code flow and token refresh |
+| `internal/onedrive` | Microsoft Graph client for items, children, root delta, ranged downloads, uploads, mkdir, move and delete |
+| `internal/qxhash` | QuickXorHash, OneDrive's content hash |
+| `internal/vault` | One synced folder: index, local copies, FUSE file system, push and pull, conflicts, free-up and backup scanning |
+| `internal/app` | Accounts, folders, mounts, drives and settings, as used by the UI |
+| `internal/device` | The MPC's drives, the MPC process's PID and mount namespace, and FUSE |
+| `internal/ui` | The tile's screens |
+| `internal/web` | The screens in a web browser, for `--demo` only |
+| `internal/firmware` | The supported MPC builds, matching the shim's profiles by build ID |
+| `internal/fakegraph`, `internal/fakegdrive` | In-memory stand-ins for Microsoft and Google sign-in, OneDrive and Google Drive, for tests and `--demo` |
+| `helper/nsmount.c` | The namespace mount helper |
+| `shim/` | The mode slot shim, vendored from open-mpc/plugin-manager with two changes. One shim can show several tiles, and another add-in's `page.png` is no longer taken for the Plugin Manager's. |
+| `upstream/` | Those two changes as patches for open-mpc/plugin-manager, to apply in order with `git am upstream/*.patch` |
+| `packaging/` | The add-in manifest, tile registration, and start and uninstall scripts |
 
 ## Build
 
 ```
 MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
-MPC_VST=../mpc-vst-plugins ./build.sh 1.2.11
+MPC_VST=../mpc-vst-plugins ./build.sh 1.2.12
 ```
 
-This makes `dist/MPCCloudSync-1.2.11-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums (and the same script as `docs/i`, the short address). Both zips are packaged and
-checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
-are vendored.
+This command makes `dist/MPCCloudSync-1.2.12-mpc-armv7.zip` for first-generation MPCs and the Force, and `-mpc-aarch64.zip` for second-generation MPCs. It also writes `docs/get.sh`, the one-line installer with this version's checksums, and a copy at `docs/i`, the short address. Both zips are packaged and checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're ready for the catalog. Go dependencies are vendored.
 
-## Tests (all offline)
+## Tests
 
 ```
 go test -race ./...                                          # host: includes real FUSE mounts (root, /dev/fuse)
@@ -93,37 +87,31 @@ shim/test.sh                                                 # the shim's hooks 
 SHOTS=/tmp/shots go test -run TestScreens ./internal/ui/     # every screen as a PNG
 ```
 
-What the tests cover:
+All tests run offline. They cover:
 
-- **Provider:** sign-in (pending, declined, no app ID), refresh after expiry, throttling retries, paging, uploads
+- **Providers** Sign-in (pending, declined, no app ID), refresh after expiry, throttling retries, paging, uploads
   (small, sessions, If-Match, conflicts), ranged downloads, delta and resets, bad names.
-- **Folders, through a real FUSE mount:** listing without downloading; download on open; new, edited and renamed
+- **Folders, through a real FUSE mount** Listing without downloading; download on open; new, edited and renamed
   files; the save-to-temp-then-rename pattern (it keeps the OneDrive item, so its version history continues); deletes;
   changes made in the cloud; both-sides conflicts; free-up and re-download; the index surviving a restart; backup
   folders (never touched locally, re-uploaded if deleted in the cloud); cloud-backed adopt and free-up; offline then
   recovery.
-- **App:** first run, sign-in, a cloud folder, a converted working folder, a backup folder, a restart (remounts, and
+- **App** First run, sign-in, a cloud folder, a converted working folder, a backup folder, a restart (remounts, and
   changes made while it was stopped arrive), bringing a cloud-backed folder back, folders waiting for their drive, and
   uninstalling offline (nothing downloaded, cloud-only files listed, unsent edits kept).
-- **Namespace helper:** a fake "MPC" in a private mount namespace sees the mount, and nothing leaks into ours.
-- **Shim:** two tiles' names, registrations, MENU list, icons, pages, frames and touches; switching between them; slot
+- **Namespace helper** A fake "MPC" in a private mount namespace sees the mount, and nothing leaks into ours.
+- **Shim** Two tiles' names, registrations, Menu list, icons, pages, frames and touches; switching between them; slot
   files; two copies loaded together.
 
 ## Tested on hardware
 
-- **MPC One (first generation, MPC OS 3.10.1):** the install, the Cloud Sync tile in MENU, QR sign-in, OneDrive cloud
-  folders in the browser and MPC folders.
-- **Not yet tried on a device:** second-generation MPCs (Live III and others) and the Force, and Google Drive sign-in.
-  They pass the same tests in emulation.
+- **MPC One, first generation, MPC OS 3.10.1** Installation, the Cloud Sync tile in **Menu**, QR code sign-in to OneDrive and Google Drive, Cloud Folders, and MPC folders on OneDrive.
+- **Not yet tested on a device** Second-generation MPCs such as the Live III, the Force, and MPC folders on Google Drive. They pass the same tests in emulation.
 
 ## Limits
 
-- **SD cards and external drives only.** Cloud files, the Cloud folder and synced folders never touch the MPC's own
-  storage: Akai's partitions under `/media` (`az01-*`, `acvs-*`, internal storage included), the Gen2 NVMe, `/sdcard`
-  and `/data`. That storage isn't offered, can't be chosen, and a folder set up there by an earlier build waits,
-  untouched. An SSD you fitted yourself in a Live or X counts as an external drive.
-- Google Drive is for MPC folders only: Google's device sign-in only grants access to files the app created itself, so
-  folders already in someone's Drive can't be shown in the browser. OneDrive does both.
-- A whole file downloads when opened; there's no streaming. Downloads are resumable and their content is checked.
-- MPC OS 3.10.1 only: the builds the shim has profiles for (Gen1 MPC, Force, Gen2 3.10.1.12).
-- Folders only. Names OneDrive refuses (`" * : < > ? / \ |`, trailing dots) are listed as "can't sync" until renamed.
+- **SD cards and USB drives only** Cloud files, the Cloud folder and synced folders never use the MPC's own storage: Akai's partitions under `/media`, including `az01-*`, `acvs-*` and internal storage, the second-generation NVMe drive, `/sdcard` and `/data`. That storage isn't offered and can't be chosen. A folder set up there by an earlier version waits, untouched. An SSD you installed in a Live or X counts as an external drive.
+- **Google Drive supports MPC folders only** Google's device sign-in grants access only to files the app creates, so folders already in someone's Drive can't appear in the Browser.
+- **Whole-file downloads** A file downloads completely when opened. Downloads resume after interruptions, and their content is checked.
+- **MPC OS 3.10.1 only** These are the builds the shim has profiles for: first-generation MPC, Force, and second-generation 3.10.1.12.
+- **Names OneDrive refuses** Names with `" * : < > ? / \ |` or a trailing period are listed as files that can't sync. Cloud Sync doesn't rename them, because renaming breaks projects.
