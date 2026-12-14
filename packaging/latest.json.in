@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "After Update now, the Cloud Sync screen comes back by itself instead of staying stuck.",
+  "message": "Files that can't sync get retried, and have their own screen saying which and why, with Try again.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},
