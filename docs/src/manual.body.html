@@ -3,7 +3,7 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
 ---
 <h1>User manual</h1>
 <p class="lead">Everything Cloud Sync does, screen by screen. Every screen also has a <b>?</b> in its top corner with the same help on the MPC.</p>
-<p><a href="#home">The home screen</a> · <a href="#accounts">Accounts</a> · <a href="#cloud-folders">Cloud folders</a> · <a href="#mpc-folders">MPC folders</a> · <a href="#folder">A folder's page</a> · <a href="#settings">Settings</a> · <a href="#phone">The phone page</a> · <a href="#conflicts">Conflicts</a> · <a href="#trouble">Troubleshooting</a></p>
+<p><a href="#home">The home screen</a> · <a href="#accounts">Accounts</a> · <a href="#cloud-folders">Cloud folders</a> · <a href="#mpc-folders">MPC folders</a> · <a href="#folder">A folder's page</a> · <a href="#settings">Settings</a> · <a href="#conflicts">Conflicts</a> · <a href="#trouble">Troubleshooting</a></p>
 
 <h2 id="home">The home screen</h2>
 <p>Press MENU and tap <b>Cloud Sync</b>.</p>
@@ -61,20 +61,15 @@ description: How to use Cloud Sync on the Akai MPC: accounts, cloud folders, bac
 <ul>
   <li><b>Drive for cloud files</b>: where files opened from the cloud are kept, and where the Cloud folder shows up in the browser. It can only be changed while no cloud folders are set up.</li>
   <li><b>Free up after</b>: the default for cloud-backed folders and cloud folders. Each folder can have its own.</li>
-  <li><b>Phone page</b>: see below.</li>
   <li><b>Recent activity</b>: the latest downloads, uploads, conflicts and problems.</li>
 </ul>
-
-<h2 id="phone">The phone page</h2>
-<p>Turn on <b>Phone page</b> in Settings to use the Cloud Sync screen from a phone or computer on the same network: scan the QR code in Settings, or open <code>http://YOUR-MPC-IP:8791</code>. It's handy for long folder lists.</p>
-<p>On MPC OS versions without the Cloud Sync tile, the phone page is the only way in, so it's always on. It has no password: anyone on the same network can use it. Keep the MPC off shared or public networks while it's on.</p>
 
 <h2 id="conflicts">Conflicts</h2>
 <p>If a file changed on the MPC and in the cloud before they synced, both are kept. The cloud's version keeps the name, and the MPC's is saved next to it as <i>name (MPC conflict date time)</i>. Recent activity lists each one.</p>
 
 <h2 id="trouble">Troubleshooting</h2>
 <h3>No Cloud Sync tile in MENU</h3>
-<p>The tile needs MPC OS 3.10.1. On other versions, use the <a href="#phone">phone page</a>. On a second-generation MPC, also check that Addin Restore is on in the open-mpc Plugin Manager.</p>
+<p>Cloud Sync works only on MPC OS 3.10.1, the version with app tiles in MENU. On any other version it doesn't start, and the installer says so. On a second-generation MPC, also check that Addin Restore is on in the open-mpc Plugin Manager.</p>
 <h3>"Cloud Sync is starting…" doesn't go away</h3>
 <p>The background service isn't running. Over SSH, <code>systemctl status mpccloudsync</code> shows why, and <code>journalctl -u mpccloudsync</code> shows its log.</p>
 <h3>A file won't open</h3>

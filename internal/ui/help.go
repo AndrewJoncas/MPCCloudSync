@@ -97,13 +97,6 @@ const (
 		"download on big files). Never keeps everything on the MPC."
 	helpKeepAll = "Downloads every file of this folder to the MPC and never frees any up, so all of it works with no " +
 		"internet, for a gig say. It still syncs both ways. Turn it off to let unused files go back to the cloud only."
-	helpPhonePage = "Shows this Cloud Sync screen as a web page on your home network, at the address and QR code on the " +
-		"right. Open it on a phone or computer and tap it like the MPC's screen: handy for browsing long folder lists. " +
-		"On MPC OS 3.10.1 it's an extra; on firmware without the Cloud Sync tile in MENU it's the only way in, so it stays on. " +
-		"It has no password, so anyone on the same network can use it: on 3.10.1, turn it off on a shared or public network."
-	helpNoTile = "This MPC's firmware doesn't have the Cloud Sync tile in MENU (it needs MPC OS 3.10.1), so this page is how " +
-		"you reach Cloud Sync and it can't be turned off here. Update the firmware to get the tile and the choice back. " +
-		"It has no password, so keep the MPC off shared or public networks while Cloud Sync is installed."
 	helpDrive = "Where files you open from the cloud are kept, and where the Cloud folder shows up in the browser. " +
 		"This version uses SD cards and USB drives only, never the MPC's internal drive. It can only be changed while " +
 		"no cloud folders are set up."
@@ -189,7 +182,6 @@ func (st *settingsScreen) Help() []helpTopic {
 	return []helpTopic{
 		{"Drive for cloud files", helpDrive},
 		{"Free up after", helpFreeUp + " This is the default; each folder can have its own."},
-		{"Phone page", helpPhonePage},
 		{"App ID", "The Microsoft and Google app registrations Cloud Sync signs in through. They are built in; SETUP.md (on GitHub) explains how to use your own."},
 	}
 }

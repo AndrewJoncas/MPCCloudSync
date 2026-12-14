@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -131,7 +130,7 @@ func TestScreens(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.Start(ctx)
-	u := New(a, "1.0.0")
+	u := New(a, "1.0.1")
 
 	// first run: the drive question comes first
 	u.Render()
@@ -280,36 +279,6 @@ func TestScreens(t *testing.T) {
 	if topName(u) != "settings" {
 		t.Fatalf("back from help: %s", topName(u))
 	}
-	// the "?" after Phone page explains it without flipping the switch
-	web := a.Snapshot().WebPage
-	cx := 28 + 24 + TextWidth("Phone page", 26, true) + 26
-	tap(u, cx, 84+24+108*2+31)
-	u.mu.Lock()
-	m := u.modal
-	u.mu.Unlock()
-	if m == nil || m.title != "Phone page" {
-		t.Fatalf("phone page info: %+v", m)
-	}
-	save(u, "10b-phone-page-info")
-	tap(u, 100, 700) // anywhere closes it
-	time.Sleep(200 * time.Millisecond)
-	u.mu.Lock()
-	m = u.modal
-	u.mu.Unlock()
-	if m != nil || a.Snapshot().WebPage != web {
-		t.Fatalf("info dialog: still open %v, switch flipped %v", m != nil, a.Snapshot().WebPage != web)
-	}
-	// no tile: the switch shows on and a tap explains instead of turning it off
-	a.SetNoTile()
-	tap(u, 600, 84+24+108*2+48)
-	u.mu.Lock()
-	m = u.modal
-	u.modal = nil
-	u.mu.Unlock()
-	if m == nil || !strings.Contains(m.text, "3.10.1") || !a.Snapshot().NoTile {
-		t.Fatalf("no-tile phone page: %+v", m)
-	}
-	save(u, "10c-settings-no-tile")
 	tap(u, 40, 38)       // back
 	tap(u, 1280-166, 38) // activity
 	if topName(u) != "activity" {

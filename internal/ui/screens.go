@@ -98,7 +98,7 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 
 func (h *homeScreen) welcome(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
 	cx := u.w / 2
-	c.iconCloud(cx, body.Min.Y+120, 150, cAccent)
+	c.logo(image.Rect(cx-100, body.Min.Y+44, cx+100, body.Min.Y+184), cAccent)
 	c.TextCenter(image.Rect(0, body.Min.Y+200, u.w, body.Min.Y+260), "Your cloud drives, right on the MPC", 40, true, cText)
 	y := body.Min.Y + 300
 	for _, l := range Wrap("Sign in to OneDrive or Google Drive with a QR code. Keep your MPC folders backed up, and put OneDrive folders in the browser: files only download when you use them.", 820, 24, false) {
@@ -910,24 +910,10 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
 	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
 	y += 108
-	web := s.WebPage || s.NoTile
-	webSub := "This screen on a phone or computer on your network"
-	if s.NoTile {
-		webSub = "Always on: this firmware has no Cloud Sync tile"
-	}
-	u.toggle(c, image.Rect(x0, y, x1, y+96), "Phone page", webSub, web, func(on bool) {
-		if s.NoTile {
-			u.Info("Phone page", helpNoTile)
-			return
-		}
-		u.Do(func() error { return u.App.SetWebPage(on) }, "")
-	})
-	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Phone page", "x", "Phone page", helpPhonePage)
-	y += 108
 	u.row(c, image.Rect(x0, y, x1, y+96), "Recent activity", "Downloads, uploads, conflicts and problems", "", nil, func() { u.Push(&activityScreen{}) })
 	y += 108
 
-	// right column: about and the phone page's address
+	// right column: about
 	rx := x1 + 28
 	r := image.Rect(rx, body.Min.Y+24, u.w-28, body.Max.Y-24)
 	c.RoundRect(r, 18, cPanel)
@@ -944,18 +930,6 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	yy += 34
 	if s.FUSEProblem != "" {
 		yy = c.Paragraph(r.Min.X+28, yy, r.Dx()-56, s.FUSEProblem, 20, true, cBad, 28)
-	}
-	if web {
-		ips := localIPs()
-		if len(ips) > 0 {
-			url := fmt.Sprintf("http://%s:%d", ips[0], s.WebPort)
-			qs := min(r.Dx()-56, r.Max.Y-yy-90)
-			if qs > 120 {
-				c.QR(r.Min.X+(r.Dx()-qs)/2, yy+10, qs, url)
-				yy += qs + 50
-			}
-			c.TextCenter(image.Rect(r.Min.X, yy-10, r.Max.X, yy+24), url, 24, true, cText)
-		}
 	}
 }
 

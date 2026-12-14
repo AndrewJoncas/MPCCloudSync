@@ -19,7 +19,8 @@ wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
 - **Sign-in with a QR code.** No typing on the MPC. Personal, work and school Microsoft accounts and any Google account,
   several at once.
 - **Conflicts keep both.** The MPC's version is saved as `name (MPC conflict <date>).ext`.
-- **Unsupported firmware still works.** Syncing carries on, and the same screen is served as a phone page on port 8791.
+- **MPC OS 3.10.1 only,** the version with app tiles in MENU. The installer checks the MPC's build and refuses any other,
+  and on any other build the service doesn't start.
 - **SD cards and USB drives only.** The MPC's internal drive is never used.
 
 Google Drive is limited to MPC folders because Google's device sign-in only allows the `drive.file` scope (the app sees
@@ -42,7 +43,7 @@ mpccloudsyncd (Go, static)
    accounts ── device-code sign-in (Microsoft, Google), tokens; change feeds (Graph root delta, Drive changes) every 60 s
    folders  ── index + local copies; downloads on open (resumable, checked with QuickXorHash or MD5); uploads after a
                quiet period (OneDrive: PUT or upload session, If-Match; Drive: multipart or resumable, version check); deletes/moves/mkdirs; free-up; conflicts
-   UI       ── 1280×800 frames (tile) and the phone page (same frames, tap to control)
+   UI       ── 1280×800 frames for the tile, and its touches
    helper   ── mpccloudsync-nsmount: mounts inside MPC's own mount namespace when MPC can't see a mount (Gen2)
 ```
 
@@ -50,14 +51,16 @@ mpccloudsyncd (Go, static)
 
 | Path | What |
 |---|---|
-| `cmd/mpccloudsyncd` | the daemon (`--demo` runs it against a built-in fake OneDrive) |
+| `cmd/mpccloudsyncd` | the daemon (`--demo` runs it against a built-in fake OneDrive, with the screens in a browser at localhost:8791) |
 | `internal/msauth` | device code flow, token refresh |
 | `internal/onedrive` | Microsoft Graph client: items, children, root delta, ranged downloads, uploads, mkdir, move, delete |
 | `internal/qxhash` | QuickXorHash (OneDrive's content hash) |
 | `internal/vault` | one synced folder: index, local copies, FUSE file system, push/pull, conflicts, free-up, backup scanning |
 | `internal/app` | accounts, folders, mounts, drives, settings: what the UI drives |
 | `internal/device` | the MPC's drives, MPC's pid and mount namespace, FUSE |
-| `internal/ui`, `internal/web` | the tile's screens and the phone page |
+| `internal/ui` | the tile's screens |
+| `internal/web` | the screens in a browser, for `--demo` only |
+| `internal/firmware` | which MPC builds are supported (the shim's profiles, by build-id) |
 | `internal/fakegraph` | an in-memory stand-in for Microsoft sign-in and OneDrive (tests and `--demo`) |
 | `helper/nsmount.c` | the namespace mount helper |
 | `shim/` | the mode slot shim, vendored from open-mpc/plugin-manager with the multi-tile change |
@@ -69,10 +72,10 @@ mpccloudsyncd (Go, static)
 ```
 MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
-MPC_VST=../mpc-vst-plugins ./build.sh 1.0.0
+MPC_VST=../mpc-vst-plugins ./build.sh 1.0.1
 ```
 
-This makes `dist/MPCCloudSync-1.0.0-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
+This makes `dist/MPCCloudSync-1.0.1-mpc-armv7.zip` (Gen1 MPC, Force) and `-mpc-aarch64.zip` (Gen2). It also writes `docs/get.sh`, the one-line installer, with this version's checksums. Both zips are packaged and
 checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're catalog-ready. Go dependencies
 are vendored.
 
@@ -101,27 +104,21 @@ What the tests cover:
 - **Shim:** two tiles' names, registrations, MENU list, icons, pages, frames and touches; switching between them; slot
   files; two copies loaded together.
 
-## Not verified on hardware yet
+## Tested on hardware
 
-All of the above ran in emulation, not on an MPC. Things to check on a device first:
+- **MPC One (first generation, MPC OS 3.10.1):** the install, the Cloud Sync tile in MENU, QR sign-in, OneDrive cloud
+  folders in the browser and MPC folders.
+- **Not yet tried on a device:** second-generation MPCs (Live III and others) and the Force, and Google Drive sign-in.
+  They pass the same tests in emulation.
 
-1. **Tile appears and works** on MPC OS 3.10.1.12, alone and next to the Plugin Manager App. The multi-tile shim is new,
-   and the upstream single-tile shim was tried on a Live III only.
-2. **FUSE on Gen2.** MPC Link's sshfs proves it on Gen1 (MPC X). On a Live III, MPC runs in its own mount namespace;
-   the helper handles that, but only in emulation so far.
-3. **The browser reading files only on open.** If MPC's browser opens files just to list them (a sample preview, say),
-   listing a folder would download it.
-4. **The MENU tile being placed by MPC** without editing `MPC.settings` (upstream says "expected, not yet tried").
-5. **Speed** of large sample loads through FUSE on Gen1's RK3288.
-
-## Limits (v0.1)
+## Limits
 
 - **SD cards and external drives only.** Cloud files, the Cloud folder and synced folders never touch the MPC's own
   storage: Akai's partitions under `/media` (`az01-*`, `acvs-*`, internal storage included), the Gen2 NVMe, `/sdcard`
   and `/data`. That storage isn't offered, can't be chosen, and a folder set up there by an earlier build waits,
   untouched. An SSD you fitted yourself in a Live or X counts as an external drive.
-- OneDrive only. Google Drive needs a different sign-in: Google's TV and device flow only grants access to files the
-  app created itself. The provider layer (`internal/cloud`) is ready for a second provider.
+- Google Drive is for MPC folders only: Google's device sign-in only grants access to files the app created itself, so
+  folders already in someone's Drive can't be shown in the browser. OneDrive does both.
 - A whole file downloads when opened; there's no streaming. Downloads are resumable and their content is checked.
-- The tile needs the firmware builds the shim knows (3.10.1.12). Any other firmware gets the phone page.
+- MPC OS 3.10.1 only: the builds the shim has profiles for (Gen1 MPC, Force, Gen2 3.10.1.12).
 - Folders only. Names OneDrive refuses (`" * : < > ? / \ |`, trailing dots) are listed as "can't sync" until renamed.

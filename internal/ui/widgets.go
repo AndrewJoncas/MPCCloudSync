@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -200,16 +199,4 @@ func progressBar(c *Canvas, r image.Rectangle, frac float64, col color.Color) {
 		}
 		c.RoundRect(image.Rect(r.Min.X, r.Min.Y, r.Min.X+w, r.Max.Y), float64(r.Dy())/2, col)
 	}
-}
-
-// localIPs lists the MPC's addresses on the network (for the phone page).
-func localIPs() []string {
-	var out []string
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
-			out = append(out, n.IP.String())
-		}
-	}
-	return out
 }

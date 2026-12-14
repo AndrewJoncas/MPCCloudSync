@@ -1,4 +1,4 @@
-// Package app ties accounts, synced folders, mounts and settings together. The tile UI and the phone page drive it
+// Package app ties accounts, synced folders, mounts and settings together. The tile UI drives it
 // through Snapshot and the action methods.
 package app
 
@@ -83,7 +83,6 @@ type App struct {
 
 	mu       sync.Mutex
 	cfg      Config
-	noTile   bool
 	accounts map[string]*account
 	roots    map[string]*rootRT
 	waiting  map[string]vault.Spec // folders whose drive isn't connected
@@ -92,7 +91,6 @@ type App struct {
 	busy     string
 	busyDone float64
 	fuseErr  string
-	onWeb    func(bool)
 	changed  chan struct{}
 	ctx      context.Context
 }
@@ -108,9 +106,6 @@ func New(opt Options) (*App, error) {
 		waiting: map[string]vault.Spec{}, changed: make(chan struct{}, 1)}
 	if err := loadJSON(filepath.Join(opt.Dir, "config.json"), &a.cfg); err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("config.json: %w", err)
-	}
-	if a.cfg.WebPort == 0 {
-		a.cfg.WebPort = 8791
 	}
 	if a.cfg.DeviceName == "" {
 		a.cfg.DeviceName = device.Name()
@@ -744,9 +739,6 @@ type Snapshot struct {
 	Storage       *device.Drive
 	NeedsStorage  bool
 	FreeUpDays    int
-	WebPage       bool
-	WebPort       int
-	NoTile        bool // the firmware has no Cloud Sync tile: the phone page is the only way in, so it stays on
 	ClientIDSet   bool
 	FUSEProblem   string
 	Busy          string
@@ -760,7 +752,7 @@ type Snapshot struct {
 func (a *App) Snapshot() Snapshot {
 	a.mu.Lock()
 	cfg := a.cfg
-	s := Snapshot{FreeUpDays: cfg.FreeUpDays, WebPage: cfg.WebPage, WebPort: cfg.WebPort, NoTile: a.noTile, FUSEProblem: a.fuseErr,
+	s := Snapshot{FreeUpDays: cfg.FreeUpDays, FUSEProblem: a.fuseErr,
 		Busy: a.busy, BusyDone: a.busyDone, DeviceName: cfg.DeviceName, Paused: cfg.Paused,
 		ClientIDSet: cfg.ClientID != "" || a.opt.ClientID != ""}
 	s.Activity = append(s.Activity, a.activity...)

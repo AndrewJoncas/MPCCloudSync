@@ -16,7 +16,7 @@ import (
 )
 
 // TestStory renders the screens of a session in use (STORY=<dir>; needs root and FUSE): real-looking drives under
-// /media, a slow fake OneDrive so transfers are caught in flight, a conflict and a phone page.
+// /media, a slow fake OneDrive so transfers are caught in flight, and a conflict.
 func TestStory(t *testing.T) {
 	out := os.Getenv("STORY")
 	if out == "" || os.Geteuid() != 0 {
@@ -77,7 +77,7 @@ func TestStory(t *testing.T) {
 
 	dir := filepath.Join(t.TempDir(), "addin")
 	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"device_name":"MPC Live III","free_up_days":30,"web_port":8791}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"device_name":"MPC Live III","free_up_days":30}`), 0o600)
 	mr := func(p string) string {
 		for _, d := range []string{ssd, sd, internal} {
 			if p == d || strings.HasPrefix(p, d+"/") {
@@ -94,7 +94,7 @@ func TestStory(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); time.Sleep(300 * time.Millisecond) }()
 	a.Start(ctx)
-	u := New(a, "0.1.0")
+	u := New(a, "1.0.1")
 	shot := func(name string) {
 		u.mu.Lock()
 		u.toast = ""
@@ -220,7 +220,6 @@ func TestStory(t *testing.T) {
 	push(&activityScreen{})
 	shot("12-activity")
 	home()
-	a.SetWebPage(true)
 	push(&settingsScreen{})
 	shot("13-settings")
 	home()

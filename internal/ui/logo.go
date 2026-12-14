@@ -50,6 +50,18 @@ func (c *Canvas) logo(r image.Rectangle, col color.RGBA) {
 	}
 	at := image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+(r.Dy()-h)/2)
 	dst := image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))}
+	draw.DrawMask(c.Img, dst, image.NewUniform(col), image.Point{}, logoMask(g, w, h), image.Point{}, draw.Over)
+}
+
+// logoMask scales the glyph to w×h once per size (the header draws it every frame).
+func logoMask(g *image.Gray, w, h int) *image.Alpha {
+	logoMu.Lock()
+	defer logoMu.Unlock()
+	k := image.Pt(w, h)
+	if a, ok := logoCache[k]; ok {
+		return a
+	}
+	gw, gh := g.Rect.Dx(), g.Rect.Dy()
 	a := image.NewAlpha(image.Rect(0, 0, w, h))
 	// area average: each output pixel is the mean of the source pixels it covers
 	for y := 0; y < h; y++ {
@@ -68,5 +80,11 @@ func (c *Canvas) logo(r image.Rectangle, col color.RGBA) {
 			a.SetAlpha(x, y, color.Alpha{uint8(sum / n)})
 		}
 	}
-	draw.DrawMask(c.Img, dst, image.NewUniform(col), image.Point{}, a, image.Point{}, draw.Over)
+	logoCache[k] = a
+	return a
 }
+
+var (
+	logoMu    sync.Mutex
+	logoCache = map[image.Point]*image.Alpha{}
+)

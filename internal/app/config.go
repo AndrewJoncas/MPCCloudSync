@@ -18,8 +18,6 @@ type Config struct {
 	StorageDrive  string       `json:"storage_drive,omitempty"`
 	DeviceName    string       `json:"device_name,omitempty"`
 	FreeUpDays    int          `json:"free_up_days"` // default for roots with -1; 0 = never
-	WebPage       bool         `json:"web_page"`     // the phone page on WebPort
-	WebPort       int          `json:"web_port,omitempty"`
 	Paused        bool         `json:"paused,omitempty"`
 	Roots         []vault.Spec `json:"roots"`
 	ConfigVersion int          `json:"config_version"`
@@ -39,7 +37,7 @@ type AccountFile struct {
 }
 
 func defaultConfig() Config {
-	return Config{FreeUpDays: 30, WebPort: 8791, ConfigVersion: 1}
+	return Config{FreeUpDays: 30, ConfigVersion: 1}
 }
 
 func loadJSON(file string, v any) error {

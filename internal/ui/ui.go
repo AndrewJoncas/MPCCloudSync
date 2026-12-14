@@ -1,4 +1,4 @@
-// Package ui draws the Cloud Sync tile's page (and the phone page shows the same frames). It is a small immediate-mode UI:
+// Package ui draws the Cloud Sync tile's page. It is a small immediate-mode UI:
 // each frame is drawn from the app's snapshot, buttons register hit areas, and touches from the page host arrive as
 // down / drag / up events.
 package ui
@@ -313,7 +313,7 @@ func (u *UI) header(c *Canvas, scr Screen, s *app.Snapshot) {
 		})
 		x = 76
 	} else {
-		c.iconCloud(52, 36, 44, cAccent)
+		c.logo(image.Rect(24, 16, 82, 58), cAccent)
 		x = 92
 	}
 	right := u.w - 28 // where the header's own buttons start

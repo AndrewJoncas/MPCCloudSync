@@ -1,5 +1,5 @@
 // mpccloudsyncd: the MPCCloudSync daemon. It keeps OneDrive folders in the MPC's browser (downloaded when used), keeps
-// working folders backed up or cloud-backed, and draws the Cloud Sync tile's page in MENU (and the phone page).
+// working folders backed up or cloud-backed, and draws the Cloud Sync tile's page in MENU.
 package main
 
 import (
@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/app"
 	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
+	"github.com/andrewjoncas/mpccloudsync/internal/firmware"
 	"github.com/andrewjoncas/mpccloudsync/internal/ui"
 	"github.com/andrewjoncas/mpccloudsync/internal/web"
 )
@@ -36,9 +36,8 @@ func main() {
 	dir := flag.String("dir", exeDir, "the addin's folder: config.json, accounts/")
 	pageDir := flag.String("page-dir", "/run/openmpc-page/slots/mpccloudsync", "the MENU tile's page folder (frame.png, input.sock)")
 	demo := flag.Bool("demo", false, "run against a built-in fake OneDrive (try the UI without an account)")
-	webOn := flag.Bool("web", false, "serve the phone page whatever the setting says")
 	restore := flag.Bool("restore", false, "bring every cloud-backed folder back to a plain folder, unmount, and exit (before an uninstall)")
-	tileWait := flag.Duration("tile-wait", 90*time.Second, "turn the phone page on if no tile shows up within this time")
+	checkFW := flag.Bool("check-firmware", false, "say whether this MPC's firmware has the Cloud Sync tile (exit 0) or not (exit 3)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {
@@ -47,6 +46,29 @@ func main() {
 	}
 	log.SetFlags(0)
 	log.SetPrefix("mpccloudsync: ")
+	if *checkFW {
+		ok, label, err := firmware.Check()
+		switch {
+		case err != nil:
+			fmt.Fprintln(os.Stderr, "can't check the firmware:", err)
+			os.Exit(3)
+		case !ok:
+			fmt.Fprintf(os.Stderr, "%s; this one is an %s.\n", firmware.Need, label)
+			os.Exit(3)
+		}
+		fmt.Println("supported:", label)
+		return
+	}
+	if !*demo && !*restore {
+		// Only firmware with the Cloud Sync tile in MENU: anywhere else there'd be no way in, so do nothing.
+		if ok, label, err := firmware.Check(); err != nil || !ok {
+			if err == nil {
+				err = fmt.Errorf("%s", label)
+			}
+			log.Printf("not starting: %s (%v)", firmware.Need, err)
+			return
+		}
+	}
 
 	opt := app.Options{Dir: *dir, ClientID: clientID, GoogleID: googleID, GoogleSecret: googleSecret, NSHelper: filepath.Join(exeDir, "mpccloudsync-nsmount")}
 	if *demo {
@@ -80,18 +102,12 @@ func main() {
 		log.Fatal(err)
 	}
 	u := ui.New(a, version)
-	snap := a.Snapshot()
-	ws := &web.Server{UI: u, Port: snap.WebPort}
-	a.OnWebPage(func(on bool) {
-		if err := ws.Set(on); err != nil {
-			log.Printf("phone page: %v", err)
-		}
-	})
-	if snap.WebPage || *webOn || *demo {
+	if *demo { // try the screens in a browser on the computer running the demo
+		ws := &web.Server{UI: u, Port: 8791}
 		if err := ws.Set(true); err != nil {
-			log.Printf("phone page: %v", err)
+			log.Printf("demo page: %v", err)
 		} else {
-			log.Printf("phone page on port %d", snap.WebPort)
+			log.Printf("demo: open http://localhost:8791")
 		}
 	}
 
@@ -102,17 +118,6 @@ func main() {
 	tileSeen := make(chan struct{}, 1)
 	go listenTouches(*pageDir, u, tileSeen)
 	go u.Run(*pageDir, stop)
-	go func() {
-		// No tile (a firmware the shim doesn't support yet): settings move to the phone page.
-		select {
-		case <-tileSeen:
-		case <-time.After(*tileWait):
-			if !tileInstalled(*pageDir) {
-				log.Printf("no MENU tile on this firmware: the phone page stays on (port %d)", snap.WebPort)
-				a.SetNoTile()
-			}
-		}
-	}()
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
@@ -120,12 +125,6 @@ func main() {
 	log.Printf("stopping")
 	close(stop)
 	a.Stop()
-}
-
-// tileInstalled: the mode slot shim writes "slot" into the page folder when it has made our tile.
-func tileInstalled(pageDir string) bool {
-	_, err := os.Stat(filepath.Join(pageDir, "slot"))
-	return err == nil
 }
 
 // listenTouches reads the page host's datagrams: "enter", "leave", "size W H", "down X Y", "drag X Y", "up X Y".

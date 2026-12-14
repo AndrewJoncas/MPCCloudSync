@@ -1,14 +1,15 @@
 #!/bin/sh
 # MPCCloudSync one-line installer. On the MPC, as root over SSH:
 #   wget -qO /tmp/get.sh https://mpccloudsync.joncas.me/get.sh && sh /tmp/get.sh
-# Picks the right download for this MPC, checks its SHA-256, runs its installer (which restarts MPC), then
+# Picks the right download for this MPC, checks its SHA-256 and that the MPC runs 3.10.1 (the version with the
+# app tiles in MENU), runs its installer (which restarts MPC), then
 # retires the old "mpc-cloud" test build if it is there, keeping its sign-ins and folders.
 # Options are passed to the installer: -y (don't ask), -n (don't restart MPC).
 set -e
-VERSION=1.0.0
+VERSION=1.0.1
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=5ae3dce0ed53aec7f21f72057817317af40592ae8197d4117b7cd33aff63509f
-SHA_aarch64=ed1f0bef60893db5797144c67333f7d3933a9dc31350ef3fe0918b0268430acc
+SHA_armv7=8102f517bcdc4161024fcb40106fea9b2ac8ae44370d2ec727537288da869341
+SHA_aarch64=92b2e5e626b0b06ede1f3ce28f87ae5feab3d104cca69b8d45362a61584d2f5c
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
@@ -33,7 +34,10 @@ fetch "$REPO/releases/download/v$VERSION/$Z" "$W/$Z" || die "download failed (is
 [ "$(sha256sum "$W/$Z" | cut -d' ' -f1)" = "$SHA" ] || die "the download doesn't match its checksum; nothing was installed"
 echo "Checksum OK."
 unzip -q "$W/$Z" -d "$W"
-sh "$W/MPCCloudSync-$VERSION/install.sh" "$@"
+P="$W/MPCCloudSync-$VERSION"
+chmod +x "$P/mpccloudsyncd"
+"$P/mpccloudsyncd" --check-firmware || die "nothing was installed"
+sh "$P/install.sh" "$@"
 
 # The test build: 1.0 copies its sign-ins and folders when it first starts; once that has happened, remove it.
 if [ -f "$OLD/uninstall.sh" ]; then
