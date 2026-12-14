@@ -8,8 +8,8 @@
 set -e
 VERSION=1.1.0
 REPO=https://github.com/AndrewJoncas/MPCCloudSync
-SHA_armv7=3d1c9fd93e349640afec18830cf590f8a890c2664218971a8e146b59d591b507
-SHA_aarch64=c5f3e647af6f93d92d96190775280bda980b7f6a62a2641902b49c1322455ac2
+SHA_armv7=acc09be0f885afae5ecffd955f4ac5d021d6d274dc8068a6369e0b9cc13ca18e
+SHA_aarch64=7db473c014d09acf5e5154d4d3deb6ac8fe3f9de45ea5543aa75c2338482a5da
 NEW=/data/mpc-addins/mpccloudsync
 OLD=/data/mpc-addins/mpc-cloud
 
