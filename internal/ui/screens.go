@@ -173,8 +173,17 @@ func rootState(rv app.RootView) (string, color.Color) {
 	if st.State == "internal" {
 		return "Internal drive: not supported", cWarn
 	}
+	if strings.HasPrefix(rv.Problem, "Couldn't start") {
+		return "Couldn't start", cBad
+	}
 	if rv.Problem != "" {
 		return "Not in the browser", cBad
+	}
+	if st.State == "paused" {
+		if len(st.Transfers) > 0 {
+			return "Pausing...", cWarn // the uploads already running finish first
+		}
+		return "Paused", cWarn
 	}
 	// Many files waiting: say how many are left, not one small file's percentage (which flickers at 0%).
 	ups := 0
