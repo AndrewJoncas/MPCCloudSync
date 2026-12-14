@@ -1,9 +1,9 @@
 {
   "version": "1.2.5",
-  "message": "Fixes lag while a folder is being checked against the cloud, makes Pause stop uploads right away, and shows full paths on the folder screen.",
+  "message": "Fixes lag while a folder is checked against the cloud, keeps a newly cloud-backed folder's files on the MPC for the full Free up time, makes Pause stop uploads right away, and shows full paths on the folder screen.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-armv7.zip", "sha256": "5534dff3ff1fceef037afa4dbb218841216ebbc6d02a0d3f472ccfbfa8924309"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-aarch64.zip", "sha256": "7b30c5fbc684700aeec3bd013ff0a23b585e3801d40315dbdaace9fe86b63af7"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-armv7.zip", "sha256": "5cc5bc0cb728c6695413e1b10e00f359421a4a5faa36d10de750849dc823a3cc"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.5/MPCCloudSync-1.2.5-mpc-aarch64.zip", "sha256": "803917c93070262124a4b2c88540af7d7cd2577ff61b6ad664b4e5f42ae1ffed"}
   }
 }
