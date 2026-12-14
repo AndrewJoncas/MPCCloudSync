@@ -17,6 +17,7 @@ import (
 	"github.com/andrewjoncas/mpccloudsync/internal/fakegraph"
 	"github.com/andrewjoncas/mpccloudsync/internal/msauth"
 	"github.com/andrewjoncas/mpccloudsync/internal/onedrive"
+	"github.com/andrewjoncas/mpccloudsync/internal/qxhash"
 )
 
 type rig struct {
@@ -653,5 +654,57 @@ func TestConcurrentSaves(t *testing.T) {
 	ix, err := loadIndex(filepath.Join(r.Spec.StoreDir, "index.json"))
 	if err != nil || len(ix.Entries) < 2000 {
 		t.Fatalf("index after concurrent saves: %v, %d entries", err, len(ix.Entries))
+	}
+}
+
+// Matching a rebuilt folder's files with the cloud's reads every file; that happens without holding up the rest
+// (Status is what the Cloud Sync screen draws from every frame).
+func TestRelistHashesOutsideTheLock(t *testing.T) {
+	g := newRig(t)
+	r := g.root(KindCloudBacked, "/P", "")
+	for i := 0; i < 8; i++ {
+		os.WriteFile(filepath.Join(r.FilesDir(), fmt.Sprintf("s%d.wav", i)), []byte(fmt.Sprint("sound", i)), 0o644)
+	}
+	r.Adopt()
+	g.sync(r)
+	r.Save()
+	os.WriteFile(filepath.Join(r.Spec.StoreDir, "index.json"), nil, 0o600)
+	os.Remove(filepath.Join(r.Spec.StoreDir, "index.json.bak"))
+	r2, err := Open(r.Spec, Env{
+		Provider: func() (cloud.Provider, error) { return g.prov, nil },
+		HashFile: func(f io.Reader) (string, error) { // a slow SD card
+			time.Sleep(150 * time.Millisecond)
+			h := qxhash.New()
+			io.Copy(h, f)
+			return qxhash.Base64(h), nil
+		},
+		QuietPeriod: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() { done <- r2.Relist(context.Background()) }()
+	time.Sleep(100 * time.Millisecond)
+	worst := time.Duration(0)
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if worst > 100*time.Millisecond {
+				t.Fatalf("Status waited %v while files were hashed", worst)
+			}
+			if st := r2.Status(); st.Pending != 0 {
+				t.Fatalf("not all matched: %+v", st)
+			}
+			return
+		default:
+		}
+		t0 := time.Now()
+		r2.Status()
+		worst = max(worst, time.Since(t0))
+		time.Sleep(10 * time.Millisecond)
 	}
 }

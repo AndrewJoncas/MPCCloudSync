@@ -103,8 +103,9 @@ type Root struct {
 
 	mu        sync.Mutex
 	relistMu  sync.Mutex
-	saveMu    sync.Mutex // one index save at a time: two at once could leave a cut-off index
-	Recovered string     // set when the saved index couldn't be read and was rebuilt (why)
+	saveMu    sync.Mutex          // one index save at a time: two at once could leave a cut-off index
+	hashed    map[string]hashMemo // hashes worked out before taking r.mu (prehash), by local path
+	Recovered string              // set when the saved index couldn't be read and was rebuilt (why)
 	ix        *index
 	files     string // where local copies live (backup: the folder itself)
 	open      map[*Entry]int
@@ -361,12 +362,16 @@ func (r *Root) Relist(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		for i := range kids {
+			kids[i].ParentID = dirRID
+		}
+		r.prehash(kids)
 		r.mu.Lock()
 		for _, it := range kids {
-			it.ParentID = dirRID
 			seen[it.ID] = true
 			r.applyLocked(it, true)
 		}
+		r.hashed = nil
 		r.mu.Unlock()
 		for _, it := range kids {
 			if it.Folder {
@@ -446,10 +451,12 @@ func (r *Root) Owns(it cloud.Item) bool {
 
 // ApplyChanges takes items from the account's change feed (already filtered by Owns, in feed order).
 func (r *Root) ApplyChanges(items []cloud.Item) {
+	r.prehash(items)
 	r.mu.Lock()
 	for _, it := range items {
 		r.applyLocked(it, false)
 	}
+	r.hashed = nil
 	r.lastSync = r.now()
 	r.markDirty()
 	r.mu.Unlock()
@@ -756,7 +763,62 @@ func (r *Root) renameLocalLocked(p, q string) {
 	os.Rename(from, to)
 }
 
-func (r *Root) localHash(p string) string { return r.hashFile(r.local(p)) }
+func (r *Root) localHash(p string) string {
+	file := r.local(p)
+	if m, ok := r.hashed[file]; ok {
+		if fi, err := os.Stat(file); err == nil && fi.Size() == m.size && fi.ModTime().Equal(m.mtime) {
+			return m.hash
+		}
+	}
+	return r.hashFile(file)
+}
+
+type hashMemo struct {
+	size  int64
+	mtime time.Time
+	hash  string
+}
+
+// prehash hashes, without holding r.mu, the files on the MPC that applying items will compare with the cloud's
+// copies (files the index has no cloud identity for yet, as after a rebuild). Hashing under r.mu held up everything
+// else (the browser, the Cloud Sync screen) for as long as a folder's files took to read.
+func (r *Root) prehash(items []cloud.Item) {
+	r.mu.Lock()
+	var files []string
+	for _, it := range items {
+		if it.Folder || it.Deleted || it.Hash == "" {
+			continue
+		}
+		if _, known := r.ix.pathOfRID(it.ID); known {
+			continue
+		}
+		parent, ok := r.ix.pathOfRID(it.ParentID)
+		if !ok {
+			continue
+		}
+		p := join(parent, it.Name)
+		if e := r.ix.get(p); e != nil && !e.Dir && e.Local && e.RID == "" {
+			files = append(files, r.local(p))
+		}
+	}
+	r.mu.Unlock()
+	if len(files) == 0 {
+		return
+	}
+	memo := make(map[string]hashMemo, len(files))
+	for _, f := range files {
+		fi, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		if h := r.hashFile(f); h != "" {
+			memo[f] = hashMemo{fi.Size(), fi.ModTime(), h}
+		}
+	}
+	r.mu.Lock()
+	r.hashed = memo // only for the batch about to be applied
+	r.mu.Unlock()
+}
 
 // hashFile hashes a file the way the account's cloud does ("" if it can't be read).
 func (r *Root) hashFile(file string) string {
