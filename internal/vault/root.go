@@ -223,6 +223,28 @@ func (r *Root) setState(state, detail string) {
 	r.mu.Unlock()
 }
 
+// UpdateSpec changes the folder's settings (Pause, Keep local, Free up after, mirror deletes) while it runs.
+func (r *Root) UpdateSpec(f func(*Spec)) {
+	r.mu.Lock()
+	f(&r.Spec)
+	r.mu.Unlock()
+	r.Wake()
+}
+
+// SpecCopy is the folder's settings as they are now.
+func (r *Root) SpecCopy() Spec {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Spec
+}
+
+// Paused reports whether syncing is paused.
+func (r *Root) Paused() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Spec.Paused
+}
+
 // Status summarises the root.
 func (r *Root) Status() Status {
 	r.mu.Lock()
@@ -855,7 +877,7 @@ func (r *Root) Run(ctx context.Context) {
 	defer tick.Stop()
 	backoff := time.Duration(0)
 	for {
-		if !r.Spec.Paused {
+		if !r.Paused() {
 			err := r.Push(ctx)
 			switch {
 			case err == nil:
@@ -1030,6 +1052,9 @@ func (j job) key() string {
 func (r *Root) nextJob(parallel bool) (job, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.Spec.Paused {
+		return job{}, false // Pause stops new uploads at once; the ones running finish
+	}
 	if r.claimed == nil {
 		r.claimed = map[string]bool{}
 	}

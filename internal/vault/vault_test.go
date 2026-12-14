@@ -708,3 +708,35 @@ func TestRelistHashesOutsideTheLock(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// Pause stops a big upload at once: the uploads running finish, no new ones start.
+func TestPauseStopsUploading(t *testing.T) {
+	g := newRig(t)
+	busy := &busyProv{Provider: g.prov}
+	r := g.root(KindBackup, "/P", t.TempDir())
+	r.env.Provider = func() (cloud.Provider, error) { return busy, nil }
+	for i := 0; i < 60; i++ {
+		os.WriteFile(filepath.Join(r.Spec.LocalPath, fmt.Sprintf("s%02d.wav", i)), []byte(fmt.Sprint(i)), 0o644)
+	}
+	r.Scan()
+	done := make(chan error)
+	go func() { done <- r.Push(context.Background()) }()
+	time.Sleep(60 * time.Millisecond) // a few uploads in
+	r.UpdateSpec(func(s *Spec) { s.Paused = true })
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("still pushing after Pause")
+	}
+	st := r.Status()
+	if st.State != "paused" || st.Pending == 0 || st.Pending >= 60 {
+		t.Fatalf("after Pause: %+v", st)
+	}
+	r.UpdateSpec(func(s *Spec) { s.Paused = false })
+	if err := r.Push(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if st := r.Status(); st.Pending != 0 {
+		t.Fatalf("after Resume: %+v", st)
+	}
+}

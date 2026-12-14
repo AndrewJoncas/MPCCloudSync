@@ -53,7 +53,7 @@ func (a *App) ReleaseAll() ([]string, error) {
 	var lines []string
 	drives := map[string]bool{}
 	for _, rt := range rts {
-		s := rt.r.Spec
+		s := rt.r.SpecCopy()
 		var line string
 		var err error
 		switch s.Kind {
@@ -92,7 +92,7 @@ func (a *App) ReleaseAll() ([]string, error) {
 }
 
 func (a *App) releaseCloudBacked(rt *rootRT) (string, error) {
-	s := rt.r.Spec
+	s := rt.r.SpecCopy()
 	cloud := rt.r.CloudOnlyFiles()
 	where := a.cloudWhere(s)
 	a.stopRoot(rt)
@@ -119,7 +119,7 @@ func (a *App) releaseCloudBacked(rt *rootRT) (string, error) {
 }
 
 func (a *App) releaseCloudFolder(rt *rootRT) (string, error) {
-	s := rt.r.Spec
+	s := rt.r.SpecCopy()
 	notUp := rt.r.NotUploaded()
 	a.stopRoot(rt)
 	line := s.Label + ": removed from the MPC's browser; the folder is still in " + a.cloudWhere(s) + "."

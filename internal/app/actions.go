@@ -619,7 +619,7 @@ func (a *App) RemoveRoot(id string, force bool) error {
 		}
 		return a.removeFailed(f.spec)
 	}
-	s := rt.r.Spec
+	s := rt.r.SpecCopy()
 	ctx := a.ctx
 	st := rt.r.Status()
 	if s.Kind == vault.KindCloud && st.Pending > 0 && !force {
@@ -662,7 +662,7 @@ func (a *App) removeSpecLocked(id string) {
 
 // bringBack downloads everything of a cloud-backed folder and puts it back as a plain folder.
 func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
-	s := rt.r.Spec
+	s := rt.r.SpecCopy()
 	if err := roomFor(rt); err != nil {
 		return err
 	}
@@ -700,19 +700,21 @@ func (a *App) bringBack(ctx context.Context, rt *rootRT) error {
 
 func (a *App) updateSpec(id string, f func(*vault.Spec)) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	rt := a.roots[id]
 	if rt == nil {
+		a.mu.Unlock()
 		return errors.New("no such folder")
 	}
 	for i := range a.cfg.Roots {
 		if a.cfg.Roots[i].ID == id {
 			f(&a.cfg.Roots[i])
-			f(&rt.r.Spec)
 		}
 	}
-	go a.notify()
-	return a.saveConfig()
+	err := a.saveConfig()
+	a.mu.Unlock()
+	rt.r.UpdateSpec(f) // under the folder's own lock, after a.mu (the folder's events take a.mu)
+	a.notify()
+	return err
 }
 
 // SetKeepLocal keeps every file of a folder on the MPC (and downloads the rest), or lets them be freed up again.

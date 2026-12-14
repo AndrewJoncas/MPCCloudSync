@@ -608,7 +608,7 @@ func (a *App) unmount(rt *rootRT) {
 func (a *App) mount(rt *rootRT) {
 	rt.mnt.Lock()
 	defer rt.mnt.Unlock()
-	s := rt.r.Spec
+	s := rt.r.SpecCopy()
 	if a.fuseErr != "" {
 		rt.mountErr = a.fuseErr
 		return
@@ -818,7 +818,7 @@ func (a *App) Snapshot() Snapshot {
 	a.mu.Unlock()
 
 	for _, rt := range rts {
-		sp := rt.r.Spec
+		sp := rt.r.SpecCopy()
 		v := RootView{ID: sp.ID, Kind: string(sp.Kind), Label: sp.Label, Account: sp.Account, AccountLabel: labels[sp.Account],
 			RemotePath: sp.RemotePath, LocalPath: sp.LocalPath, KeepLocal: sp.KeepLocal, Paused: sp.Paused, MirrorDeletes: sp.MirrorDeletes,
 			FreeUpDays: sp.FreeUpDays, Status: rt.r.Status()}
