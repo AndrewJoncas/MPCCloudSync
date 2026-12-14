@@ -726,6 +726,9 @@ func (a *App) SetKeepLocal(id string, on bool) error {
 
 // SetRootFreeUpDays sets a folder's free-up period (-1 = the default, 0 = never).
 func (a *App) SetRootFreeUpDays(id string, days int) error {
+	if days < -1 || days > MaxFreeUpDays {
+		return fmt.Errorf("pick 1 to %d days", MaxFreeUpDays)
+	}
 	return a.updateSpec(id, func(s *vault.Spec) { s.FreeUpDays = days })
 }
 
@@ -782,6 +785,9 @@ func (a *App) FreeUpNow(id string) int64 {
 
 // SetFreeUpDays sets the default free-up period.
 func (a *App) SetFreeUpDays(days int) error {
+	if days < 0 || days > MaxFreeUpDays {
+		return fmt.Errorf("pick 1 to %d days", MaxFreeUpDays)
+	}
 	a.mu.Lock()
 	a.cfg.FreeUpDays = days
 	err := a.saveConfig()

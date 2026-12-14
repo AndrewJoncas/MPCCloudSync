@@ -94,7 +94,8 @@ const (
 		"keeps the name, and the MPC's is saved next to it as \"name (MPC conflict date time)\". Recent activity lists each one."
 	helpFreeUp = "A file you haven't opened for this long is removed from the MPC, but only once it's safely in the cloud. " +
 		"It stays in the browser with its name and size, and downloads again the moment you open it (wait for the " +
-		"download on big files). Never keeps everything on the MPC."
+		"download on big files). Opening a file starts its count again. Never keeps everything on the MPC. Tap - or + " +
+		"to step through the usual choices, or tap the number to type any number of days."
 	helpKeepAll = "Downloads every file of this folder to the MPC and never frees any up, so all of it works with no " +
 		"internet, for a gig say. It still syncs both ways. Turn it off to let unused files go back to the cloud only."
 	helpUpdates = "Once a day, Cloud Sync asks mpccloudsync.joncas.me for the newest version number. If there's a newer " +

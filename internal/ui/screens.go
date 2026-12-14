@@ -899,7 +899,11 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		}
 		u.stepper(c, image.Rect(x0, ay, x1, ay+96), "Free up after", "If not opened", val,
 			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, -1, true)) }, "") },
-			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, 1, true)) }, "") })
+			func() { u.Do(func() error { return u.App.SetRootFreeUpDays(id, stepDays(days, 1, true)) }, "") },
+			func() {
+				u.Push(&daysScreen{title: "Free up after: " + rv.Label, cur: days, allowDefault: true,
+					set: func(d int) error { return u.App.SetRootFreeUpDays(id, d) }})
+			})
 		ay += 108
 		u.button(c, image.Rect(x0, ay, x1, ay+72), "Free up space now", false, func() {
 			u.Confirm("Free up space now?", "Every file of "+rv.Label+" that is safely in the cloud is removed from the MPC. They stay in the browser and download again when you open them.", "Free up", false, func() {
@@ -954,7 +958,10 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 	days := s.FreeUpDays
 	u.stepper(c, image.Rect(x0, y, x1, y+96), "Free up after", "Default for cloud folders", daysText(days),
 		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, -1, false)) }, "") },
-		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") })
+		func() { u.Do(func() error { return u.App.SetFreeUpDays(stepDays(days, 1, false)) }, "") },
+		func() {
+			u.Push(&daysScreen{title: "Free up after (default)", cur: days, set: u.App.SetFreeUpDays})
+		})
 	u.infoAfter(c, image.Rect(x0, y, x1, y+96), "Free up after", "x", "Free up after", helpFreeUp+" This is the default; each folder can have its own.")
 	y += 108
 	upd := s.Update

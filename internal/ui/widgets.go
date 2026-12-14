@@ -55,27 +55,38 @@ func daysText(d int) string {
 	return fmt.Sprintf("%d days", d)
 }
 
-var dayChoices = []int{0, 7, 14, 30, 60, 90}
+// The - and + buttons step through these (Never last); tap the number to type any number of days.
+var dayChoices = []int{7, 14, 30, 60, 90, 180, 365, 730, 0}
 
 func stepDays(cur, dir int, allowDefault bool) int {
 	choices := dayChoices
 	if allowDefault {
 		choices = append([]int{-1}, dayChoices...)
 	}
-	i := 0
-	for k, v := range choices {
-		if v == cur {
-			i = k
+	// where cur is in the list; a typed number (45) sits between its neighbours
+	rank := func(v int) int {
+		switch v {
+		case -1:
+			return -1
+		case 0:
+			return 1 << 30 // Never is after the longest
+		}
+		return v
+	}
+	if dir > 0 {
+		for _, v := range choices {
+			if rank(v) > rank(cur) {
+				return v
+			}
+		}
+		return cur
+	}
+	for i := len(choices) - 1; i >= 0; i-- {
+		if rank(choices[i]) < rank(cur) {
+			return choices[i]
 		}
 	}
-	i += dir
-	if i < 0 {
-		i = 0
-	}
-	if i >= len(choices) {
-		i = len(choices) - 1
-	}
-	return choices[i]
+	return cur
 }
 
 // sectionLabel draws a small capitals heading.
@@ -104,7 +115,7 @@ func (u *UI) toggle(c *Canvas, r image.Rectangle, label, sub string, on bool, f 
 }
 
 // stepper draws "label   [-] value [+]".
-func (u *UI) stepper(c *Canvas, r image.Rectangle, label, sub, value string, minus, plus func()) {
+func (u *UI) stepper(c *Canvas, r image.Rectangle, label, sub, value string, minus, plus func(), onValue ...func()) {
 	c.RoundRect(r, 14, cPanel)
 	ty := r.Min.Y + r.Dy()/2 + 9
 	if sub != "" {
@@ -121,6 +132,11 @@ func (u *UI) stepper(c *Canvas, r image.Rectangle, label, sub, value string, min
 	c.TextCenter(image.Rect(mb.Max.X+6, r.Min.Y, pb.Min.X-6, r.Max.Y), value, 24, true, cText)
 	u.onTap(mb.Add(image.Pt(c.DX, c.DY)), minus)
 	u.onTap(pb.Add(image.Pt(c.DX, c.DY)), plus)
+	if len(onValue) > 0 && onValue[0] != nil { // the value itself opens a number pad
+		vr := image.Rect(mb.Max.X+6, mb.Min.Y, pb.Min.X-6, mb.Max.Y)
+		c.Stroke([]image.Point{{vr.Min.X + 16, vr.Max.Y + 2}, {vr.Max.X - 16, vr.Max.Y + 2}}, 2, cFaint)
+		u.onTap(vr.Add(image.Pt(c.DX, c.DY)), onValue[0])
+	}
 }
 
 // row draws a tappable list row with a chevron.

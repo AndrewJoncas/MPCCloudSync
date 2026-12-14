@@ -53,7 +53,7 @@
   <tr><td>Sync now</td><td>Checks the cloud for changes straight away.</td></tr>
   <tr><td>Pause</td><td>Stops syncing this folder until you resume. Files already on the MPC still open; changes wait.</td></tr>
   <tr><td>Keep all files on the MPC</td><td>Downloads everything and never frees anything up, so the whole folder works without internet (for a gig, say). It still syncs both ways.</td></tr>
-  <tr><td>Free up after</td><td>How long a file can go unopened before it's kept in the cloud only: 7 to 90 days, never, or the default from Settings. For files that were already in the folder when it became cloud-backed, the count starts then.</td></tr>
+  <tr><td>Free up after</td><td>How long a file can go unopened before it's kept in the cloud only: tap − or + to step through 7 days to 2 years and Never, or tap the number to type any number of days (1 to 3650). Or use the default from Settings, which is 365 days on a new install. For files that were already in the folder when it became cloud-backed, the count starts then.</td></tr>
   <tr><td>Free up space now</td><td>Frees up every file that's safely in the cloud right away.</td></tr>
   <tr><td>Delete from the cloud too</td><td>Off by default: deleting a file on the MPC leaves its copy in the cloud, so a mistake can't cost you the backup. On: the delete is copied too, and the cloud keeps the file in its recycle bin for a while.</td></tr>
   <tr><td>Stop syncing / Bring back to the MPC</td><td>Stops syncing. <b>Bring back to the MPC</b> downloads a cloud-backed folder in full and makes it a plain folder again; it checks first that it fits on the drive. Nothing is deleted from the cloud. (Removing MPC Cloud Sync doesn't download anything: see <a href="setup.html">Removing it</a>.)</td></tr>
@@ -64,7 +64,7 @@
 <img class="shot" src="assets/shots/settings.png" alt="Settings">
 <ul>
   <li><b>Drive for cloud files</b>: where files opened from the cloud are kept, and where the Cloud folder shows up in the browser. It can only be changed while no cloud folders are set up.</li>
-  <li><b>Free up after</b>: the default for cloud-backed folders and cloud folders. Each folder can have its own.</li>
+  <li><b>Free up after</b>: the default for cloud-backed folders and cloud folders, 365 days on a new install. Tap the number to type any number of days. Each folder can have its own.</li>
   <li><b>Check for updates</b> (on unless you turn it off): once a day Cloud Sync asks this website for the newest version number. If there's a newer one, it says so once after the MPC is switched on, and here in Settings, with an <b>Update now</b> button (or tap <b>Check now</b> in Settings to look right away): it downloads the new version over a checked connection, checks it against its SHA-256, and asks before installing. Cloud Sync then restarts by itself (MPC too, only when the update changes the MENU tile; it says so first). Running the <a href="setup.html">install command</a> again works too. It also adds your MPC to an anonymous install count (a random number, the version and the chip type: see the <a href="privacy.html">privacy policy</a>). Nothing about you or your files is sent, and turning this off stops both.</li>
   <li><b>Recent activity</b>: the latest downloads, uploads, conflicts and problems.</li>
 </ul>

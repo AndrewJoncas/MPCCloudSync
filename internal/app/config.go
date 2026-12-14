@@ -39,7 +39,7 @@ type AccountFile struct {
 }
 
 func defaultConfig() Config {
-	return Config{FreeUpDays: 30, ConfigVersion: 1}
+	return Config{FreeUpDays: DefaultFreeUpDays, ConfigVersion: 1}
 }
 
 func loadJSON(file string, v any) error {
@@ -64,3 +64,9 @@ func saveJSON(file string, v any, mode os.FileMode) error {
 	}
 	return os.Rename(tmp, file)
 }
+
+// DefaultFreeUpDays is Free up after on a new install: a year, so only files left alone that long leave the MPC.
+const DefaultFreeUpDays = 365
+
+// MaxFreeUpDays is the most Free up after can be set to (about ten years).
+const MaxFreeUpDays = 3650
