@@ -490,5 +490,8 @@ func TestOneDriveFoldersGoInDocuments(t *testing.T) {
 	if rp := a.Snapshot().Roots[0].RemotePath; rp != "/Dokumente/MPCCloudSync/"+a.Snapshot().DeviceName+"/Beats" {
 		t.Fatalf("remote path %q", rp)
 	}
-	waitFor(t, "upload", func() bool { _, ok := fg.Get("/Dokumente/MPCCloudSync/" + a.Snapshot().DeviceName + "/Beats/kick.wav"); return ok })
+	waitFor(t, "upload", func() bool {
+		_, ok := fg.Get("/Dokumente/MPCCloudSync/" + a.Snapshot().DeviceName + "/Beats/kick.wav")
+		return ok
+	})
 }
