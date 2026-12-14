@@ -43,7 +43,7 @@ echo "Checksum OK."
 unzip -q "$W/$Z" -d "$W"
 P="$W/MPCCloudSync-$VERSION"
 chmod +x "$P/mpccloudsyncd"
-"$P/mpccloudsyncd" --check-firmware || die "nothing was installed"
+"$P/mpccloudsyncd" --check-firmware || { echo "Nothing was installed."; exit 1; }
 # Up to 1.2.1 the tile's picture was page.png, which made another addin's copy of the tile shim show a second tile
 # named "Plugin Manager". The installer doesn't remove files a new version no longer has, so remove it here.
 rm -f /data/mpc-addins/mpccloudsync/page.png

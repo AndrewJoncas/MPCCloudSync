@@ -21,8 +21,10 @@ var Known = map[string]string{
 	"8b28179d89277a5f73c30be90740766e6166b837": "MPC 3.10.1.12 (second generation)",
 }
 
-// Need is what to tell someone whose firmware isn't supported.
-const Need = "MPC Cloud Sync needs MPC OS 3.10.1, the version with the app tiles in MENU"
+// Need is what to tell someone whose firmware isn't supported: what works and what to do, in plain words. The build
+// itself goes on a line of its own, for bug reports.
+const Need = "This MPC's firmware isn't one MPC Cloud Sync supports yet. It works on MPC OS 3.10.1. " +
+	"If you're on a newer version, check mpccloudsync.joncas.me for an update."
 
 // Check finds the MPC program and says whether its build is supported, and which it is.
 func Check() (ok bool, label string, err error) {
