@@ -182,7 +182,7 @@ func (f *folderScreen) Help() []helpTopic {
 		{"Status", "Tap the status to see what's behind it: the files that can't sync, Sign in again or the sync history."},
 		{"Sync now", "Checks the cloud for changes right away instead of at the next check, which happens about once a minute."},
 		{"Pause", "Stops syncing this folder until you tap Resume. Files already on the MPC still open, and changes wait."},
-		{"Sync history", "Everything this folder uploaded and downloaded, newest first, with the files transferring now at the top. While files transfer, this bar shows how many are left and the progress. Tap it to see each file."},
+		{"Sync history", "Everything this folder uploaded and downloaded, newest first, with the files transferring now at the top. While files transfer, this bar shows how many are left and the progress. Tap it to see each file, and tap an entry to see all of it."},
 		{"Keep all files on the MPC", helpKeepAll},
 		{"Free up after", helpFreeUp + " Default uses the setting in Settings."},
 		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away."},
@@ -203,7 +203,7 @@ func (st *settingsScreen) Help() []helpTopic {
 
 func (a *activityScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Recent activity", "The latest downloads, uploads, conflicts and problems, newest first. Blue arrows are downloads, and green arrows are uploads."},
+		{"Recent activity", "The latest downloads, uploads, conflicts and problems, newest first. Blue arrows are downloads, and green arrows are uploads. Tap an entry to see all of it, including the full path, the exact time and any details from the cloud."},
 		{"Conflicts", helpConflicts},
 	}
 }

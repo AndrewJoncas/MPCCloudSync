@@ -23,7 +23,7 @@ func TestStress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := New(a, "1.2.13")
+	u := New(a, "1.2.14")
 	long := "Andrew's Extremely Long Sample Library Folder Name 2026"
 	accts := []app.AccountView{
 		{ID: "od-1", Label: "OneDrive - joncas-music-production-studio.onmicrosoft.com", Email: "andrew.joncas.music.production@joncas-music-production-studio.onmicrosoft.com", Provider: "onedrive", DriveType: "business", State: "signin", Detail: "Sign in again", Used: 912e9, Total: 1e12, Folders: 3},
@@ -63,7 +63,7 @@ func TestStress(t *testing.T) {
 			Text: "The cloud copy was changed somewhere else. It was kept, and the MPC's version uploads as a conflict copy the next time it changes.", Bytes: 123456789})
 	}
 	s := app.Snapshot{Accounts: accts, Roots: roots, Activity: acts, DeviceName: "MPC Live III Studio B Main Unit", FreeUpDays: 3650, ClientIDSet: true,
-		Update: &app.UpdateView{On: true, Current: "1.2.13", Newer: "1.10.100", CanUpdate: true, Message: strings.Repeat("A long message about what's new. ", 6), CheckErr: "Couldn't reach mpccloudsync.joncas.me. Check that the MPC is connected to the internet."},
+		Update: &app.UpdateView{On: true, Current: "1.2.14", Newer: "1.10.100", CanUpdate: true, Message: strings.Repeat("A long message about what's new. ", 6), CheckErr: "Couldn't reach mpccloudsync.joncas.me. Check that the MPC is connected to the internet."},
 		SignIn: &app.SignInView{Code: "ABCD-EFGH-IJKL", URL: "https://www.microsoft.com/link/devicelogin", Provider: "onedrive", State: "error", Err: "Microsoft didn't allow the sign in. Details: " + strings.Repeat("AADSTS50020 ", 12), ExpiresIn: 14 * time.Minute}}
 	shots := []struct {
 		name string
@@ -71,7 +71,9 @@ func TestStress(t *testing.T) {
 	}{
 		{"home", nil}, {"account", &accountScreen{id: "od-1"}}, {"folder-error", &folderScreen{id: "r1"}}, {"folder-backup", &folderScreen{id: "r2"}},
 		{"folder-cloud", &folderScreen{id: "r3"}}, {"folder-signin", &folderScreen{id: "r4"}}, {"problems", &problemsScreen{id: "r1"}}, {"problems-tech", &problemsScreen{id: "r7"}},
-		{"history", &activityScreen{root: "r1", label: long}}, {"activity", &activityScreen{}}, {"settings", &settingsScreen{}},
+		{"history", &activityScreen{root: "r1", label: long}}, {"event", &eventScreen{e: vault.Event{Time: time.Now().Add(-90 * time.Second), Root: "r1", Kind: "error",
+			Path: "Projects/" + long + "_[ProjectData]/" + long + " Final Mix Version 12 (copy).WAV",
+			Text: "Download failed. Open the file to try again. Details: HTTP 503 serviceNotAvailable: " + strings.Repeat("The service is temporarily unavailable. ", 5), Bytes: 4397096}, label: long}}, {"activity", &activityScreen{}}, {"settings", &settingsScreen{}},
 		{"workmode", &workModeScreen{local: "/media/SD/" + long, acct: "od-1", label: accts[0].Label}}, {"signin", &signInScreen{provider: "onedrive", started: true}},
 		{"provider", &providerScreen{}}, {"update", &updateScreen{}}, {"days", &daysScreen{title: "Free up after for " + long, cur: 3650, allowDefault: true}},
 	}

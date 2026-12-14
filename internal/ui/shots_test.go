@@ -136,7 +136,7 @@ func TestScreens(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.Start(ctx)
-	u := New(a, "1.2.13")
+	u := New(a, "1.2.14")
 
 	// first run: the drive question comes first
 	u.Render()

@@ -1,9 +1,9 @@
 {
-  "version": "1.2.13",
-  "message": "Fixed: Files whose upload was cut off by a restart no longer fail with \"not found\". Confirmations appear as a small card, and errors appear in a dialog.",
+  "version": "1.2.14",
+  "message": "Tap any entry in Sync history or Recent activity to see all of it, including the full path, the exact time and details from the cloud.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.13/MPCCloudSync-1.2.13-mpc-armv7.zip", "sha256": "c542c50962290f08717aec233131723b335f2178b85c0dd8e8d9055ab441e62b"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.13/MPCCloudSync-1.2.13-mpc-aarch64.zip", "sha256": "cc56e6830d69da226be40b890d2d18048232dd409413b62a353c66c069b85d92"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-armv7.zip", "sha256": "d8fb5dcf992ea95740bbfcd9fd9968e0b9574b036f3fc4792b69d69d05fff403"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.14/MPCCloudSync-1.2.14-mpc-aarch64.zip", "sha256": "c22c96ff8ee2948f9dd4e1561b898cf339c51004c90b18a0abc4eaa165d76768"}
   }
 }

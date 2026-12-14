@@ -1227,7 +1227,75 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		if e.Bytes > 0 {
 			sub += " · " + formatBytes(e.Bytes)
 		}
-		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+40, r.Max.X-200, r.Max.Y-6), sub, 18, false, cFaint)
-		cc.TextRight(image.Rect(r.Max.X-190, r.Min.Y, r.Max.X-20, r.Max.Y), ago(e.Time), 20, false, cFaint)
+		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+40, r.Max.X-220, r.Max.Y-6), sub, 18, false, cFaint)
+		cc.TextRight(image.Rect(r.Max.X-210, r.Min.Y, r.Max.X-50, r.Max.Y), ago(e.Time), 20, false, cFaint)
+		cc.iconChevron(r.Max.X-28, r.Min.Y+r.Dy()/2, 22, false, cDim)
+		label := labels[e.Root]
+		u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label}) })
 	})
+}
+
+// eventScreen shows one Sync history or Recent activity entry in full: the rows cut long text off to fit.
+type eventScreen struct {
+	e     vault.Event
+	label string
+}
+
+func (es *eventScreen) Title() string { return "Details" }
+
+func (es *eventScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
+	e := es.e
+	r := image.Rect(28, body.Min.Y+24, u.w-28, body.Max.Y-24)
+	c.RoundRect(r, 18, cPanel)
+	what, col := "Information", cText
+	switch e.Kind {
+	case "download":
+		what = "Downloaded"
+		c.iconArrowDown(r.Min.X+48, r.Min.Y+52, 32, cAccent)
+	case "upload":
+		what = "Uploaded"
+		c.iconArrowUp(r.Min.X+48, r.Min.Y+52, 32, cGood)
+	case "conflict":
+		what, col = "Conflict", cWarn
+		c.Circle(r.Min.X+48, r.Min.Y+52, 12, cWarn)
+	case "error":
+		what, col = "Problem", cBad
+		c.Circle(r.Min.X+48, r.Min.Y+52, 12, cBad)
+	case "freed":
+		what = "Freed up"
+		c.Circle(r.Min.X+48, r.Min.Y+52, 9, cFaint)
+	default:
+		c.Circle(r.Min.X+48, r.Min.Y+52, 9, cFaint)
+	}
+	c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+28, r.Max.X-32, r.Min.Y+76), what, 30, true, cText)
+	x, w := r.Min.X+32, r.Dx()-64
+	msg, tech, _ := strings.Cut(e.Text, " Details: ")
+	y := c.ParagraphMax(x, r.Min.Y+124, w, msg, 24, true, col, 34, 4)
+	if tech != "" {
+		y = c.ParagraphMax(x, y+4, w, "Details: "+tech, 20, false, cFaint, 28, 3)
+	}
+	y += 24
+	vx := r.Min.X + 200
+	vw := r.Max.X - 32 - vx
+	line := func(k, v string, most int) {
+		if v == "" || y > r.Max.Y-40 {
+			return
+		}
+		c.Text(x, y, k, 20, true, cFaint)
+		y = c.ParagraphMax(vx, y, vw, v, 22, false, cText, 30, most) + 12
+	}
+	if e.Path != "" {
+		line("File", filepath.Base(e.Path), 2)
+		if d := filepath.Dir(e.Path); d != "." {
+			line("In", es.label+" › "+strings.ReplaceAll(d, "/", " › "), 3)
+		} else {
+			line("In", es.label, 1)
+		}
+	} else {
+		line("Folder", es.label, 1)
+	}
+	line("When", e.Time.Format("Mon, Jan 2, 2006, 3:04:05 PM")+" ("+ago(e.Time)+")", 1)
+	if e.Bytes > 0 {
+		line("Size", formatBytes(e.Bytes), 1)
+	}
 }

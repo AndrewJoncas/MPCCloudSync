@@ -72,10 +72,10 @@ mpccloudsyncd (Go, static)
 ```
 MPCCLOUDSYNC_MS_CLIENT_ID=<Microsoft app id> \
 MPCCLOUDSYNC_GOOGLE_CLIENT_ID=<Google client id> MPCCLOUDSYNC_GOOGLE_CLIENT_SECRET=<Google client secret> \
-MPC_VST=../mpc-vst-plugins ./build.sh 1.2.13
+MPC_VST=../mpc-vst-plugins ./build.sh 1.2.14
 ```
 
-This command makes `dist/MPCCloudSync-1.2.13-mpc-armv7.zip` for first-generation MPCs and the Force, and `-mpc-aarch64.zip` for second-generation MPCs. It also writes `docs/get.sh`, the one-line installer with this version's checksums, and a copy at `docs/i`, the short address. Both zips are packaged and checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're ready for the catalog. Go dependencies are vendored.
+This command makes `dist/MPCCloudSync-1.2.14-mpc-armv7.zip` for first-generation MPCs and the Force, and `-mpc-aarch64.zip` for second-generation MPCs. It also writes `docs/get.sh`, the one-line installer with this version's checksums, and a copy at `docs/i`, the short address. Both zips are packaged and checked with open-mpc's `tools/release_addin.py` and `tools/catalog_check.py`, so they're ready for the catalog. Go dependencies are vendored.
 
 ## Tests
 
