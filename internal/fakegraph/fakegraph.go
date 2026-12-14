@@ -369,6 +369,13 @@ func (s *Server) Expire() {
 	s.mu.Unlock()
 }
 
+// RevokeAll invalidates every refresh token too, as a password change does: the next refresh gets invalid_grant.
+func (s *Server) RevokeAll() {
+	s.mu.Lock()
+	s.tokens, s.refresh = map[string]bool{}, map[string]bool{}
+	s.mu.Unlock()
+}
+
 func (s *Server) authorized(r *http.Request) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

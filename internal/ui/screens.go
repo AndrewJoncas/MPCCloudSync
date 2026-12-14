@@ -831,7 +831,27 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	c.Paragraph(r.Min.X+110, r.Min.Y+98, r.Max.X-24-(r.Min.X+110), kindName(rv.Kind)+" · "+rv.AccountLabel, 22, false, cDim, 28)
 	state, col := rootState(*rv)
 	c.Circle(r.Min.X+40, r.Min.Y+152, 9, col)
-	c.TextIn(image.Rect(r.Min.X+60, r.Min.Y+132, r.Max.X-24, r.Min.Y+172), state, 28, true, cText)
+	c.TextIn(image.Rect(r.Min.X+60, r.Min.Y+132, r.Max.X-60, r.Min.Y+172), state, 28, true, cText)
+	// the state itself is a button: it opens what explains it (files that can't sync, signing in, the history)
+	pid, acctID, label := rv.ID, rv.Account, rv.Label
+	var open func()
+	switch {
+	case st.State == "signin":
+		prov := "onedrive"
+		for _, a := range s.Accounts {
+			if a.ID == acctID {
+				prov = a.Provider
+			}
+		}
+		open = func() { u.Push(&signInScreen{provider: prov}) }
+	case st.Problems > 0 && st.State != "error":
+		open = func() { u.Push(&problemsScreen{id: pid}) }
+	default:
+		open = func() { u.Push(&activityScreen{root: pid, label: label}) }
+	}
+	tw := min(TextWidth(Ellipsize(state, r.Dx()-84, 28, true), 28, true), r.Dx()-84)
+	c.iconChevron(r.Min.X+60+tw+22, r.Min.Y+152, 22, false, cDim)
+	u.onTap(image.Rect(r.Min.X+16, r.Min.Y+124, r.Min.X+60+tw+48, r.Min.Y+180).Add(image.Pt(c.DX, c.DY)), open)
 	y := r.Min.Y + 210
 	// values wrap instead of being cut off (paths especially)
 	line := func(k, v string) {
@@ -855,13 +875,9 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	if st.Detail != "" && st.State == "error" {
 		y = c.Paragraph(r.Min.X+32, y+10, r.Dx()-64, st.Detail, 20, false, cBad, 28)
 	}
-	if st.Problems > 0 {
-		pr := image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68)
-		pid := rv.ID
-		u.button(c, pr, plural(st.Problems, "file can't sync", "files can't sync")+": see why", false, func() {
-			u.Push(&problemsScreen{id: pid})
-		})
-	}
+	u.button(c, image.Rect(r.Min.X+24, y+4, r.Max.X-24, y+68), "Sync history", false, func() {
+		u.Push(&activityScreen{root: pid, label: label})
+	})
 	// the transfers running now: the whole name, with its progress under it
 	for i, t := range st.Transfers {
 		if i >= 2 {
@@ -1043,21 +1059,71 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 
 // ---------------------------------------------------------------- activity
 
-type activityScreen struct{ st listState }
+// activityScreen is Recent activity (every folder), or one folder's sync history (root set). It is live: each frame
+// shows what has happened up to now, with what is moving right now at the top.
+type activityScreen struct {
+	st    listState
+	root  string
+	label string
+}
 
-func (a *activityScreen) Title() string { return "Recent activity" }
+func (a *activityScreen) Title() string {
+	if a.root != "" {
+		return "Sync history: " + a.label
+	}
+	return "Recent activity"
+}
 
 func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
-	ev := s.Activity
-	if len(ev) == 0 {
-		c.Text(28, body.Min.Y+80, "Nothing yet.", 26, false, cDim)
-		return
-	}
 	labels := map[string]string{}
 	for _, r := range s.Roots {
 		labels[r.ID] = r.Label
 	}
-	view := image.Rect(28, body.Min.Y+20, u.w-40, body.Max.Y-20)
+	ev := s.Activity
+	top := body.Min.Y + 20
+	if a.root != "" {
+		if l := labels[a.root]; l != "" {
+			a.label = l
+		}
+		var mine []vault.Event
+		for _, e := range ev {
+			if e.Root == a.root {
+				mine = append(mine, e)
+			}
+		}
+		ev = mine
+		for _, r := range s.Roots { // what is moving now
+			if r.ID != a.root {
+				continue
+			}
+			for i, t := range r.Status.Transfers {
+				if i >= 2 {
+					break
+				}
+				rr := image.Rect(28, top, u.w-40, top+64)
+				c.RoundRect(rr, 12, cPanel2)
+				if t.Up {
+					c.iconArrowUp(rr.Min.X+36, rr.Min.Y+28, 24, cGood)
+				} else {
+					c.iconArrowDown(rr.Min.X+36, rr.Min.Y+28, 24, cAccent)
+				}
+				verb := "Downloading "
+				if t.Up {
+					verb = "Uploading "
+				}
+				c.TextIn(image.Rect(rr.Min.X+70, rr.Min.Y+4, rr.Max.X-24, rr.Min.Y+40), verb+filepath.Base(t.Path), 22, true, cText)
+				if t.Total > 0 {
+					progressBar(c, image.Rect(rr.Min.X+70, rr.Min.Y+44, rr.Max.X-24, rr.Min.Y+52), float64(t.Done)/float64(t.Total), cAccent)
+				}
+				top += 76
+			}
+		}
+	}
+	if len(ev) == 0 {
+		c.Text(28, top+60, "Nothing yet.", 26, false, cDim)
+		return
+	}
+	view := image.Rect(28, top, u.w-40, body.Max.Y-20)
 	n := len(ev)
 	u.list(c, view, &a.st, n, 76, 6, func(cc *Canvas, i int, r image.Rectangle) {
 		e := ev[n-1-i]

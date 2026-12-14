@@ -216,6 +216,8 @@ func TestStory(t *testing.T) {
 	shot("10-home")
 	push(&folderScreen{id: cloudID})
 	shot("11-samples")
+	push(&activityScreen{root: cloudID, label: "Samples"})
+	shot("11b-samples-history")
 	home()
 	push(&activityScreen{})
 	shot("12-activity")
