@@ -1094,7 +1094,7 @@ func TestCutOffUploadsCarryOn(t *testing.T) {
 	r := g.root(KindCloudBacked, "/P", "")
 	r.Push(context.Background())
 	file := filepath.Join(t.TempDir(), "uploads.json")
-	g.prov.Uploads = &onedrive.Uploads{File: file}
+	g.prov.Uploads = &cloud.Uploads{File: file}
 
 	cut := func(name string, data []byte, mt time.Time) {
 		t.Helper()
@@ -1116,7 +1116,7 @@ func TestCutOffUploadsCarryOn(t *testing.T) {
 	}
 
 	// a restart: the kept uploads are read back from the file
-	g.prov.Uploads = &onedrive.Uploads{File: file}
+	g.prov.Uploads = &cloud.Uploads{File: file}
 	var first int64 = -1
 	if _, err := g.prov.Upload(context.Background(), r.ix.RootRID, "cut.wav", bytes.NewReader(data), 4000, mt, "", "", func(n int64) {
 		if first < 0 {

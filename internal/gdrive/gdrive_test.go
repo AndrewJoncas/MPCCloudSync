@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -192,5 +194,76 @@ func TestDeclined(t *testing.T) {
 	}
 	if _, err := cfg.Wait(context.Background(), dc); !errors.Is(err, msauth.ErrDeclined) {
 		t.Fatalf("declined: %v", err)
+	}
+}
+
+// A Drive upload cut off part way carries on where it stopped, even after a restart, instead of starting over. One
+// for an older version of the file is cancelled, and the newer version uploads in full.
+func TestCutOffUploadsCarryOn(t *testing.T) {
+	fg, c := signedIn(t)
+	c.SmallUpload, c.Chunk = 1000, 256<<10
+	ctx := context.Background()
+	root, err := c.RootItem(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := c.Mkdir(ctx, root.ID, "MPCCloudSync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "uploads.json")
+	c.Uploads = &cloud.Uploads{File: file}
+	data := bytes.Repeat([]byte("x"), 4*256<<10+100)
+	mt := time.Now().Add(-time.Hour).Truncate(time.Second)
+
+	cut := func(name string) {
+		t.Helper()
+		cctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		if _, err := c.Upload(cctx, dir.ID, name, bytes.NewReader(data), int64(len(data)), mt, "", "", func(n int64) {
+			if n >= 2*256<<10 {
+				cancel()
+			}
+		}); err == nil {
+			t.Fatal("the upload wasn't cut off")
+		}
+	}
+	cut("cut.wav")
+	sent := fg.Received()
+	if fg.Sessions() != 1 || c.Uploads.Len() != 1 || sent != 2*256<<10 {
+		t.Fatalf("after the cut: %d uploads open, %d kept, %d bytes sent", fg.Sessions(), c.Uploads.Len(), sent)
+	}
+
+	// a restart: the kept uploads are read back from the file
+	c.Uploads = &cloud.Uploads{File: file}
+	var first int64 = -1
+	if _, err := c.Upload(ctx, dir.ID, "cut.wav", bytes.NewReader(data), int64(len(data)), mt, "", "", func(n int64) {
+		if first < 0 {
+			first = n
+		}
+	}); err != nil {
+		t.Fatalf("carrying on: %v", err)
+	}
+	if b, ok := fg.Get("/MPCCloudSync/cut.wav"); !ok || !bytes.Equal(b, data) {
+		t.Fatal("the file in Drive isn't complete")
+	}
+	if got := fg.Received(); got != int64(len(data)) {
+		t.Fatalf("%d bytes sent in all for a %d-byte file; part of it was sent again", got, len(data))
+	}
+	if first != sent {
+		t.Fatalf("progress started at %d, not where the upload stopped (%d)", first, sent)
+	}
+	if _, err := os.Stat(file); fg.Sessions() != 0 || c.Uploads.Len() != 0 || !os.IsNotExist(err) {
+		t.Fatal("the finished upload is still kept")
+	}
+
+	// the file changed while its upload was cut off
+	cut("two.wav")
+	newer := bytes.Repeat([]byte("y"), 3*256<<10)
+	if _, err := c.Upload(ctx, dir.ID, "two.wav", bytes.NewReader(newer), int64(len(newer)), mt.Add(time.Minute), "", "", nil); err != nil {
+		t.Fatalf("uploading the newer version: %v", err)
+	}
+	if b, _ := fg.Get("/MPCCloudSync/two.wav"); !bytes.Equal(b, newer) || fg.Sessions() != 0 {
+		t.Fatalf("newer version not uploaded cleanly (%d uploads left open)", fg.Sessions())
 	}
 }

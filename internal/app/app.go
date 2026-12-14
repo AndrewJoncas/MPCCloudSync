@@ -306,8 +306,11 @@ func (a *App) addAccount(af AccountFile) *account {
 		}
 	})
 	ac.prov = a.newProvider(af.Provider, ac.src)
-	if c, ok := ac.prov.(*onedrive.Client); ok {
-		c.Uploads = &onedrive.Uploads{File: a.uploadsFile(af.ID)}
+	switch c := ac.prov.(type) {
+	case *onedrive.Client:
+		c.Uploads = &cloud.Uploads{File: a.uploadsFile(af.ID)}
+	case *gdrive.Client:
+		c.Uploads = &cloud.Uploads{File: a.uploadsFile(af.ID)}
 	}
 	a.mu.Lock()
 	a.accounts[af.ID] = ac

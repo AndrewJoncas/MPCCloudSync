@@ -50,6 +50,8 @@ type Client struct {
 	Bulk   *http.Client
 
 	SmallUpload int64 // largest file sent in one multipart request (default 5 MiB)
+	// Uploads keeps unfinished resumable uploads so they carry on after a restart instead of starting over.
+	Uploads *cloud.Uploads
 	Chunk       int64 // resumable upload chunk (a multiple of 256 KiB; default 8 MiB)
 	Retries     int
 	Sleep       func(ctx context.Context, d time.Duration) error
@@ -562,7 +564,12 @@ func (c *Client) Upload(ctx context.Context, parentID, name string, r io.ReaderA
 			progress(size)
 		}
 	} else {
-		f, err = c.uploadResumable(ctx, method, u, meta, r, size, progress)
+		var mtime int64
+		if !modTime.IsZero() {
+			mtime = modTime.UnixNano()
+		}
+		saved := cloud.SavedUpload{Size: size, MTime: mtime, IfMatch: ifMatch}
+		f, err = c.uploadResumable(ctx, cloud.UploadKey(parentID, name, existingID), saved, method, u, meta, r, size, progress)
 	}
 	if err != nil {
 		return cloud.Item{}, err
@@ -599,22 +606,64 @@ func (c *Client) uploadMultipart(ctx context.Context, method, u string, meta map
 	return f, json.NewDecoder(resp.Body).Decode(&f)
 }
 
-func (c *Client) uploadResumable(ctx context.Context, method, u string, meta map[string]any, r io.ReaderAt, size int64, progress func(int64)) (file, error) {
-	resp, err := c.do(ctx, request{method: method, url: u + "?uploadType=resumable&fields=" + fileFields, body: meta,
-		headers: map[string]string{"X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": strconv.FormatInt(size, 10)}, auth: true})
-	if err != nil {
-		return file{}, err
+func (c *Client) uploadResumable(ctx context.Context, key string, want cloud.SavedUpload, method, u string, meta map[string]any, r io.ReaderAt, size int64, progress func(int64)) (file, error) {
+	var session string
+	var off int64
+	// Carry on with an upload that was cut off, if it's for the same version of the file. One for another version is
+	// cancelled.
+	if c.Uploads != nil {
+		if s, ok := c.Uploads.Get(key); ok {
+			if s.Size == want.Size && s.MTime == want.MTime && s.IfMatch == want.IfMatch {
+				o, f, done, ok := c.uploadStatus(ctx, s.URL, size)
+				if done {
+					c.Uploads.Del(key)
+					if progress != nil {
+						progress(size)
+					}
+					return f, nil
+				}
+				if ok {
+					session, off = s.URL, o
+				}
+			}
+			if session == "" {
+				c.cancelUpload(s.URL)
+				c.Uploads.Del(key)
+			}
+		}
 	}
-	session := resp.Header.Get("Location")
-	resp.Body.Close()
 	if session == "" {
-		return file{}, errors.New("upload: no session address")
+		resp, err := c.do(ctx, request{method: method, url: u + "?uploadType=resumable&fields=" + fileFields, body: meta,
+			headers: map[string]string{"X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": strconv.FormatInt(size, 10)}, auth: true})
+		if err != nil {
+			return file{}, err
+		}
+		session = resp.Header.Get("Location")
+		resp.Body.Close()
+		if session == "" {
+			return file{}, errors.New("upload: no session address")
+		}
+		if c.Uploads != nil {
+			want.URL = session
+			want.Expires = time.Now().Add(6 * 24 * time.Hour) // Drive keeps a resumable upload for about a week
+			c.Uploads.Put(key, want)
+		}
+	} else if progress != nil {
+		progress(off)
+	}
+	// stopped keeps the upload to carry on next time when it stopped part way (Cloud Sync stopping, the connection
+	// dropping, Drive busy), and forgets it when Drive refused it.
+	stopped := func(err error) {
+		var he *cloud.HTTPError
+		if c.Uploads != nil && !(ctx.Err() != nil || !errors.As(err, &he) || he.Status >= 500 || he.Status == 408 || he.Status == 429) {
+			c.Uploads.Del(key)
+		}
 	}
 	chunk := c.Chunk
 	if chunk == 0 {
 		chunk = 8 << 20
 	}
-	var off int64
+	realign := 0
 	for {
 		end := min(off+chunk, size)
 		part := io.NewSectionReader(r, off, end-off)
@@ -624,27 +673,38 @@ func (c *Client) uploadResumable(ctx context.Context, method, u string, meta map
 		}
 		resp, err := c.do(ctx, request{method: "PUT", url: session, raw: part, rawLen: end - off, headers: map[string]string{"Content-Range": cr}, bulk: true})
 		if err != nil {
+			// Drive can keep a chunk it got in full just as the connection dropped; ask where to carry on.
+			var he *cloud.HTTPError
+			if errors.As(err, &he) && he.Status == http.StatusBadRequest && realign < 3 && ctx.Err() == nil {
+				if o, f, done, ok := c.uploadStatus(ctx, session, size); done {
+					if c.Uploads != nil {
+						c.Uploads.Del(key)
+					}
+					if progress != nil {
+						progress(size)
+					}
+					return f, nil
+				} else if ok {
+					realign++
+					off = o
+					continue
+				}
+			}
+			stopped(err)
 			return file{}, err
 		}
 		if resp.StatusCode == 308 { // more, please: the server says how much it has
 			resp.Body.Close()
-			got := end
-			if rg := resp.Header.Get("Range"); rg != "" {
-				if i := strings.LastIndexByte(rg, '-'); i >= 0 {
-					if n, err := strconv.ParseInt(rg[i+1:], 10, 64); err == nil {
-						got = n + 1
-					}
-				}
-			} else {
-				got = 0
-			}
-			off = got
+			off = rangeEnd(resp.Header.Get("Range"))
 			if progress != nil {
 				progress(off)
 			}
 			continue
 		}
 		defer resp.Body.Close()
+		if c.Uploads != nil {
+			c.Uploads.Del(key)
+		}
 		var f file
 		if err := json.NewDecoder(resp.Body).Decode(&f); err != nil {
 			return file{}, err
@@ -653,6 +713,54 @@ func (c *Client) uploadResumable(ctx context.Context, method, u string, meta map
 			progress(size)
 		}
 		return f, nil
+	}
+}
+
+// rangeEnd is where an upload carries on, from Drive's Range header ("bytes=0-N"); no header means nothing yet.
+func rangeEnd(rg string) int64 {
+	if i := strings.LastIndexByte(rg, '-'); rg != "" && i >= 0 {
+		if n, err := strconv.ParseInt(rg[i+1:], 10, 64); err == nil {
+			return n + 1
+		}
+	}
+	return 0
+}
+
+// uploadStatus asks Drive how much of a resumable upload it has. done is true, with the file, when it has all of it;
+// ok is false when the upload is gone.
+func (c *Client) uploadStatus(ctx context.Context, session string, size int64) (off int64, f file, done, ok bool) {
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cctx, "PUT", session, nil)
+	if err != nil {
+		return 0, file{}, false, false
+	}
+	req.Header.Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+	req.ContentLength = 0
+	resp, err := c.bulk().Do(req)
+	if err != nil {
+		return 0, file{}, false, false
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == 308:
+		o := rangeEnd(resp.Header.Get("Range"))
+		return o, file{}, false, o <= size
+	case resp.StatusCode == 200 || resp.StatusCode == 201:
+		if json.NewDecoder(resp.Body).Decode(&f) == nil && f.ID != "" {
+			return size, f, true, true
+		}
+	}
+	return 0, file{}, false, false
+}
+
+// cancelUpload ends a resumable upload Cloud Sync won't finish.
+func (c *Client) cancelUpload(session string) {
+	cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(cctx, "DELETE", session, nil)
+	if resp, err := c.bulk().Do(req); err == nil {
+		resp.Body.Close()
 	}
 }
 

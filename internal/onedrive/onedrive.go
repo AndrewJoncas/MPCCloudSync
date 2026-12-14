@@ -38,7 +38,7 @@ type Client struct {
 	Chunk int64
 	// Uploads keeps unfinished upload sessions so they carry on after a restart. Without it, an upload that doesn't
 	// finish is cancelled.
-	Uploads *Uploads
+	Uploads *cloud.Uploads
 	// Retries for throttling and server errors.
 	Retries int
 	Sleep   func(ctx context.Context, d time.Duration) error
@@ -618,7 +618,7 @@ func (c *Client) uploadSmall(ctx context.Context, parentID, name string, r io.Re
 }
 
 func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.ReaderAt, size int64, modTime time.Time, existingID, ifMatch string, progress func(int64)) (cloud.Item, error) {
-	key := uploadKey(parentID, name, existingID)
+	key := cloud.UploadKey(parentID, name, existingID)
 	var mtime int64
 	if !modTime.IsZero() {
 		mtime = modTime.UnixNano()
@@ -628,7 +628,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 	// Carry on with an upload that was cut off, if it's for the same version of the file. An unfinished upload of
 	// another version is cancelled first, because it holds the name.
 	if c.Uploads != nil {
-		if s, ok := c.Uploads.get(key); ok {
+		if s, ok := c.Uploads.Get(key); ok {
 			if s.Size == size && s.MTime == mtime && s.IfMatch == ifMatch {
 				if o, ok := c.resumeAt(ctx, s.URL, size); ok {
 					sessURL, off = s.URL, o
@@ -636,7 +636,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 			}
 			if sessURL == "" {
 				c.cancelUpload(s.URL)
-				c.Uploads.del(key)
+				c.Uploads.Del(key)
 			}
 		}
 	}
@@ -669,7 +669,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 		}
 		sessURL = sess.UploadURL
 		if c.Uploads != nil {
-			c.Uploads.put(key, savedUpload{URL: sessURL, Size: size, MTime: mtime, IfMatch: ifMatch, Expires: sess.Expires})
+			c.Uploads.Put(key, cloud.SavedUpload{URL: sessURL, Size: size, MTime: mtime, IfMatch: ifMatch, Expires: sess.Expires})
 		}
 	} else if progress != nil {
 		progress(off)
@@ -686,7 +686,7 @@ func (c *Client) uploadSession(ctx context.Context, parentID, name string, r io.
 			c.cancelUpload(sessURL)
 		}
 		if c.Uploads != nil {
-			c.Uploads.del(key)
+			c.Uploads.Del(key)
 		}
 	}
 	stopped := func(err error) {

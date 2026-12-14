@@ -53,6 +53,7 @@ type Server struct {
 	sessions map[string]*session
 	gen      int
 	uploads  int // upload requests started
+	received int64
 
 	PendingPolls int // polls answered "authorization_pending" before a device code is approved (default 0)
 	Declined     bool
@@ -602,23 +603,45 @@ func (s *Server) sessionPut(w http.ResponseWriter, r *http.Request) {
 	sid := strings.TrimPrefix(r.URL.Path, "/upload/session/")
 	s.mu.Lock()
 	ss := s.sessions[sid]
+	if ss != nil && r.Method == "DELETE" { // Drive answers a cancelled upload with 499
+		delete(s.sessions, sid)
+		s.mu.Unlock()
+		w.WriteHeader(499)
+		return
+	}
 	s.mu.Unlock()
 	if ss == nil {
 		apiErr(w, 404, "notFound", "no such upload")
 		return
 	}
+	cr := r.Header.Get("Content-Range")
+	if strings.HasPrefix(cr, "bytes */") && cr != "bytes */0" { // how much do you have?
+		s.mu.Lock()
+		have := len(ss.buf)
+		s.mu.Unlock()
+		if have > 0 {
+			w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", have-1))
+		}
+		w.WriteHeader(308)
+		return
+	}
 	var from, to, total int64
-	if _, err := fmt.Sscanf(r.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &total); err != nil && r.Header.Get("Content-Range") != "bytes */0" {
+	if _, err := fmt.Sscanf(cr, "bytes %d-%d/%d", &from, &to, &total); err != nil && cr != "bytes */0" {
 		apiErr(w, 400, "invalid", "Content-Range")
 		return
 	}
-	data, _ := io.ReadAll(r.Body)
+	data, err := io.ReadAll(r.Body)
+	if cr != "bytes */0" && (err != nil || int64(len(data)) != to-from+1) {
+		apiErr(w, 400, "invalid", "incomplete chunk")
+		return
+	}
 	s.mu.Lock()
 	if from != int64(len(ss.buf)) {
 		s.mu.Unlock()
 		apiErr(w, 400, "invalid", "chunk out of order")
 		return
 	}
+	s.received += int64(len(data))
 	ss.buf = append(ss.buf, data...)
 	done := int64(len(ss.buf)) >= ss.size
 	have := len(ss.buf)
@@ -632,6 +655,20 @@ func (s *Server) sessionPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.finish(w, ss.update, ss.meta, ss.buf)
+}
+
+// Received is the number of bytes sent to resumable uploads so far.
+func (s *Server) Received() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.received
+}
+
+// Sessions counts the resumable uploads still open.
+func (s *Server) Sessions() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sessions)
 }
 
 func (s *Server) changes(w http.ResponseWriter, r *http.Request) {

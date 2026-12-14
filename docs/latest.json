@@ -1,9 +1,9 @@
 {
   "version": "1.2.16",
-  "message": "OneDrive uploads that stop partway now continue where they stopped, and Sync now just shows Syncing… while it works.",
+  "message": "Uploads that stop partway now continue where they stopped, on OneDrive and Google Drive. Sync now just shows Syncing… while it works.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-armv7.zip", "sha256": "b8b79ece1312ce5aed01da6fd903e59c4166803d6ad949b6a2a6c398ad8c7cb4"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-aarch64.zip", "sha256": "581d167714796337d94e674d055c9749dd46d9e2c94b9df5cc131eda3db68ca1"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-armv7.zip", "sha256": "82358ddc12a894efd300904f22bfdf27cc5f967ef606ee46be8ebd84f1777015"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.16/MPCCloudSync-1.2.16-mpc-aarch64.zip", "sha256": "754a81e25e52dd298ae60c7a5de2316299b35180cac1ff85df7dd6f58a088c60"}
   }
 }
