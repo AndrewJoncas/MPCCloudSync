@@ -839,6 +839,17 @@ type workModeScreen struct {
 	mode               vault.Kind
 }
 
+// syncCardText explains a Cloud Sync Folder before it's made, with the free-up time it starts with (the default in
+// Settings), since that's when files leave the MPC.
+func syncCardText(days int) string {
+	free := "By default, files you haven't opened for " + daysText(days) + " are removed from the MPC after they're safely in the cloud, and download when you open them."
+	if days == 0 {
+		free = "By default, files remain on the MPC and are never removed."
+	}
+	return "Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. " + free +
+		" You can change this on the folder's screen. The folder remains in the same place in the Browser."
+}
+
 func (w *workModeScreen) Title() string { return "How should " + filepath.Base(w.local) + " sync?" }
 
 func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
@@ -852,7 +863,7 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		text  string
 	}{
 		{vault.KindBackup, "Backup Folder", "Copies one way. Each change on the MPC is copied to the cloud. Nothing is removed from the MPC, and changes made in the cloud don't come back to it."},
-		{vault.KindCloudBacked, "Cloud Sync Folder", "Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud, and download when you open them. You choose how long on the folder's screen. The folder remains in the same place in the Browser."},
+		{vault.KindCloudBacked, "Cloud Sync Folder", syncCardText(s.FreeUpDays)},
 	}
 	for i, cd := range cards {
 		cd := cd

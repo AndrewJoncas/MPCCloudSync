@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/andrewjoncas/mpccloudsync/internal/vault"
@@ -29,4 +30,15 @@ func TestKindIcons(t *testing.T) {
 	}
 	defer f.Close()
 	png.Encode(f, c.Img)
+}
+
+// The Cloud Sync Folder card says when files leave the MPC, from the default in Settings, and says so plainly when
+// that default is Never.
+func TestSyncCardSaysTheDefault(t *testing.T) {
+	if s := syncCardText(365); !strings.Contains(s, "By default, files you haven't opened for 365 days are removed") {
+		t.Fatalf("365: %q", s)
+	}
+	if s := syncCardText(0); !strings.Contains(s, "files remain on the MPC and are never removed") || strings.Contains(s, "Never days") {
+		t.Fatalf("never: %q", s)
+	}
 }
