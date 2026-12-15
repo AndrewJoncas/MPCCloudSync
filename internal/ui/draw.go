@@ -461,6 +461,20 @@ func (c *Canvas) iconArrowDown(cx, cy, s int, col color.Color) {
 	c.Stroke([]image.Point{{cx - d/2, cy + d/2}, {cx, cy + d}, {cx + d/2, cy + d/2}}, 3, col)
 }
 
+// iconCross: an X.
+func (c *Canvas) iconCross(cx, cy, s int, col color.Color) {
+	d := s / 2
+	c.Stroke([]image.Point{{cx - d, cy - d}, {cx + d, cy + d}}, 3, col)
+	c.Stroke([]image.Point{{cx - d, cy + d}, {cx + d, cy - d}}, 3, col)
+}
+
+// iconBang: an exclamation mark.
+func (c *Canvas) iconBang(cx, cy, s int, col color.Color) {
+	d := s / 2
+	c.Stroke([]image.Point{{cx, cy - d}, {cx, cy + d/3}}, 4, col)
+	c.Circle(cx, cy+d-2, 3, col)
+}
+
 func (c *Canvas) iconMPC(cx, cy, s int, col, bg color.Color) {
 	w, h := s, s*3/4
 	x, y := cx-w/2, cy-h/2

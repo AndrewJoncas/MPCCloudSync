@@ -203,7 +203,9 @@ func (st *settingsScreen) Help() []helpTopic {
 
 func (a *activityScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Recent activity", "The latest downloads, uploads, conflicts and problems, newest first. Blue arrows are downloads, and green arrows are uploads. Tap an entry to see all of it, including the full path, the exact time and any details from the cloud."},
+		{"Filters", "Waiting: changes that haven't reached the cloud yet, and why each one is waiting. All: everything, newest first. Uploaded and Downloaded: only those. Problems: conflicts and errors, and the folders with files that can't sync."},
+		{"Where files went", "Each upload and download shows its route: the MPC, an arrow, and the OneDrive or Google Drive icon. Green arrows are uploads to the cloud, and blue arrows are downloads to the MPC."},
+		{"Entries", "Tap an entry to see all of it, including the full path, the exact time and any details from the cloud. The history keeps the latest 2,000 entries for all folders, and it remains after Cloud Sync restarts or updates."},
 		{"Conflicts", helpConflicts},
 	}
 }

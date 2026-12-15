@@ -60,7 +60,7 @@ func TestHistoryEntryOpensDetails(t *testing.T) {
 	u.renderLocked(&s)
 	var row image.Rectangle
 	for _, h := range u.hits {
-		if h.action != nil && h.r.Dy() == 76 {
+		if h.action != nil && h.r.Dy() == 92 {
 			row = h.r
 		}
 	}

@@ -93,9 +93,35 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 		st, col := rootState(rv)
 		cc.TextRight(image.Rect(r.Max.X-300, r.Min.Y, r.Max.X-56, r.Max.Y), st, 22, true, col)
 		cc.iconChevron(r.Max.X-30, r.Min.Y+56, 28, false, cDim)
-		id := rv.ID
+		id, label := rv.ID, rv.Label
 		u.onTap(r, func() { u.Push(&folderScreen{id: id}) })
+		// the status opens what it's about: what's waiting, or the files that can't sync
+		if open := statusOpens(rv); open != "" {
+			tw := TextWidth(st, 22, true)
+			hr := image.Rect(r.Max.X-56-tw-16, r.Min.Y, r.Max.X-56+8, r.Max.Y)
+			u.onTap(hr.Add(image.Pt(cc.DX, cc.DY)), func() {
+				if open == "problems" {
+					u.Push(&problemsScreen{id: id})
+				} else {
+					u.Push(&activityScreen{root: id, label: label, filter: open})
+				}
+			})
+		}
 	})
+}
+
+// statusOpens: what tapping a folder's status shows. "waiting" (its waiting changes), "problems" (its files that
+// can't sync), or "" (nothing of its own: the folder).
+func statusOpens(rv app.RootView) string {
+	switch {
+	case rv.Status.State == "signin" || rv.Status.State == "error":
+		return ""
+	case rv.Status.Pending > 0:
+		return "waiting"
+	case rv.Status.Problems > 0:
+		return "problems"
+	}
+	return ""
 }
 
 func (h *homeScreen) welcome(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
@@ -885,6 +911,8 @@ func (f *folderScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		open = func() { u.Push(&signInScreen{provider: prov}) }
 	case st.Problems > 0 && st.State != "error":
 		open = func() { u.Push(&problemsScreen{id: pid}) }
+	case st.Pending > 0:
+		open = func() { u.Push(&activityScreen{root: pid, label: label, filter: "waiting"}) }
 	default:
 		open = func() { u.Push(&activityScreen{root: pid, label: label}) }
 	}
@@ -1161,12 +1189,14 @@ func (st *settingsScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sn
 
 // ---------------------------------------------------------------- activity
 
-// activityScreen is Recent activity (every folder), or one folder's sync history (root set). It is live: each frame
-// shows what has happened up to now, with what is moving right now at the top.
+// activityScreen is Recent activity (every folder), or one folder's sync history (root set). Chips along the top
+// filter it: what's waiting to reach the cloud (and why), everything, uploads, downloads or problems. Each row shows
+// where a file went with icons (the MPC, OneDrive, Google Drive), the file's name, its folder and when.
 type activityScreen struct {
-	st    listState
-	root  string
-	label string
+	st     listState
+	root   string
+	label  string
+	filter string // "waiting", "up", "down", "problems", or "" for everything
 }
 
 func (a *activityScreen) Title() string {
@@ -1176,99 +1206,297 @@ func (a *activityScreen) Title() string {
 	return "Recent activity"
 }
 
+// waitingRow is a waiting change with the folder it's in.
+type waitingRow struct {
+	w        vault.WaitingChange
+	root     string
+	label    string
+	provider string
+}
+
 func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
-	labels := map[string]string{}
-	for _, r := range s.Roots {
-		labels[r.ID] = r.Label
+	labels, provs := map[string]string{}, map[string]string{}
+	acctProv := map[string]string{}
+	for _, ac := range s.Accounts {
+		acctProv[ac.ID] = ac.Provider
 	}
-	ev := s.Activity
-	top := body.Min.Y + 20
-	if a.root != "" {
-		if l := labels[a.root]; l != "" {
-			a.label = l
+	var waiting []waitingRow
+	pending, problems := 0, 0
+	var problemRoots []app.RootView
+	for _, r := range s.Roots {
+		labels[r.ID], provs[r.ID] = r.Label, acctProv[r.Account]
+		if a.root != "" && r.ID != a.root {
+			continue
 		}
-		var mine []vault.Event
-		for _, e := range ev {
-			if e.Root == a.root {
-				mine = append(mine, e)
+		if a.root != "" {
+			a.label = r.Label
+		}
+		pending += r.Status.Pending
+		problems += r.Status.Problems
+		if r.Status.Problems > 0 {
+			problemRoots = append(problemRoots, r)
+		}
+		for _, w := range r.Waiting {
+			waiting = append(waiting, waitingRow{w: w, root: r.ID, label: r.Label, provider: provs[r.ID]})
+		}
+	}
+	// filter chips
+	type chip struct{ key, label string }
+	chips := []chip{{"waiting", "Waiting"}, {"", "All"}, {"up", "Uploaded"}, {"down", "Downloaded"}, {"problems", "Problems"}}
+	if pending > 0 {
+		chips[0].label = "Waiting (" + commas(pending) + ")"
+	}
+	if problems > 0 {
+		chips[4].label = "Problems (" + commas(problems) + ")"
+	}
+	x, cy := 28, body.Min.Y+44
+	for _, ch := range chips {
+		w := TextWidth(ch.label, 20, true) + 44
+		r := image.Rect(x, cy-26, x+w, cy+26)
+		bg, fg := cPanel, cDim
+		if a.filter == ch.key {
+			bg, fg = cAccent, cWhite
+		}
+		c.RoundRect(r, 26, bg)
+		c.TextCenter(r, ch.label, 20, true, fg)
+		key := ch.key
+		u.onTap(r, func() { a.filter, a.st = key, listState{} })
+		x += w + 12
+	}
+	top := body.Min.Y + 96
+	view := image.Rect(28, top, u.w-40, body.Max.Y-20)
+
+	if a.filter == "waiting" {
+		if len(waiting) == 0 {
+			c.iconCheck(u.w/2, top+90, 48, cGood)
+			c.TextCenter(image.Rect(0, top+130, u.w, top+170), "Nothing is waiting. Everything is in the cloud.", 26, true, cText)
+			return
+		}
+		n := len(waiting)
+		u.list(c, view, &a.st, n, 92, 10, func(cc *Canvas, i int, r image.Rectangle) {
+			wr := waiting[i]
+			w := wr.w
+			cc.RoundRect(r, 14, cPanel)
+			mid := r.Min.Y + r.Dy()/2
+			cc.Circle(r.Min.X+46, mid, 28, cPanel2)
+			icol := cDim
+			if w.Now {
+				icol = cGood
+			} else if w.Held {
+				icol = cWarn
 			}
+			switch w.Kind {
+			case "folder":
+				cc.iconFolder(r.Min.X+46, mid, 30, icol)
+			case "delete":
+				cc.iconCross(r.Min.X+46, mid, 22, icol)
+			default:
+				cc.iconArrowUp(r.Min.X+46, mid, 28, icol)
+			}
+			name, where := splitPath(w.Path, wr.label, a.root == "")
+			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, r.Max.X-440, r.Min.Y+50), name, 24, true, cText)
+			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, r.Max.X-440, r.Min.Y+80), where, 18, false, cFaint)
+			routeIcons(cc, r.Max.X-420, mid, true, wr.provider)
+			state, scol := "Waiting", cDim
+			switch {
+			case w.Now && w.Total > 0:
+				state, scol = fmt.Sprintf("Uploading %d%%", w.Done*100/w.Total), cAccent
+			case w.Now:
+				state, scol = "Uploading", cAccent
+			case w.Held:
+				state, scol = "Name held", cWarn
+			case w.Kind == "delete":
+				state = "To delete"
+			case w.Kind == "move":
+				state = "To rename"
+			case w.Kind == "folder":
+				state = "To create"
+			}
+			cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+12, r.Max.X-52, r.Min.Y+50), state, 20, true, scol)
+			if w.Size > 0 {
+				cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+50, r.Max.X-52, r.Min.Y+80), formatBytes(w.Size), 18, false, cFaint)
+			}
+			if w.Now && w.Total > 0 {
+				progressBar(cc, image.Rect(r.Min.X+92, r.Max.Y-10, r.Max.X-52, r.Max.Y-5), float64(w.Done)/float64(w.Total), cAccent)
+			}
+			cc.iconChevron(r.Max.X-28, mid, 22, false, cDim)
+			e := vault.Event{Kind: "waiting", Root: wr.root, Path: w.Path, Text: w.Why, Bytes: w.Size, Time: time.Time{}}
+			label, prov := wr.label, wr.provider
+			u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov}) })
+		})
+		return
+	}
+
+	var ev []vault.Event
+	for i := len(s.Activity) - 1; i >= 0; i-- { // newest first
+		e := s.Activity[i]
+		if a.root != "" && e.Root != a.root {
+			continue
 		}
-		ev = mine
-		for _, r := range s.Roots { // what is moving now
-			if r.ID != a.root {
+		switch a.filter {
+		case "up":
+			if e.Kind != "upload" {
 				continue
 			}
-			for i, t := range r.Status.Transfers {
-				if i >= 2 {
-					break
-				}
-				rr := image.Rect(28, top, u.w-40, top+64)
-				c.RoundRect(rr, 12, cPanel2)
-				if t.Up {
-					c.iconArrowUp(rr.Min.X+36, rr.Min.Y+28, 24, cGood)
-				} else {
-					c.iconArrowDown(rr.Min.X+36, rr.Min.Y+28, 24, cAccent)
-				}
-				verb := "Downloading "
-				if t.Up {
-					verb = "Uploading "
-				}
-				c.TextIn(image.Rect(rr.Min.X+70, rr.Min.Y+4, rr.Max.X-24, rr.Min.Y+40), verb+filepath.Base(t.Path), 22, true, cText)
-				if t.Total > 0 {
-					progressBar(c, image.Rect(rr.Min.X+70, rr.Min.Y+44, rr.Max.X-24, rr.Min.Y+52), float64(t.Done)/float64(t.Total), cAccent)
-				}
-				top += 76
+		case "down":
+			if e.Kind != "download" {
+				continue
 			}
+		case "problems":
+			if e.Kind != "error" && e.Kind != "conflict" {
+				continue
+			}
+		}
+		ev = append(ev, e)
+	}
+	// Problems: the folders with files that can't sync come first, each opening its list
+	if a.filter == "problems" {
+		for _, pr := range problemRoots {
+			if view.Dy() < 200 {
+				break
+			}
+			b := image.Rect(view.Min.X, view.Min.Y, view.Max.X, view.Min.Y+80)
+			c.RoundRect(b, 14, cPanel2)
+			c.Circle(b.Min.X+46, b.Min.Y+40, 12, cWarn)
+			t := plural(pr.Status.Problems, "file can't sync", "files can't sync")
+			if a.root == "" {
+				t = pr.Label + ": " + t
+			}
+			c.TextIn(image.Rect(b.Min.X+92, b.Min.Y+8, b.Max.X-60, b.Min.Y+44), t, 22, true, cText)
+			c.TextIn(image.Rect(b.Min.X+92, b.Min.Y+42, b.Max.X-60, b.Max.Y-8), "Tap to see why, and to stop syncing them or try again.", 18, false, cDim)
+			c.iconChevron(b.Max.X-28, b.Min.Y+40, 22, false, cDim)
+			id := pr.ID
+			u.onTap(b, func() { u.Push(&problemsScreen{id: id}) })
+			view.Min.Y += 92
 		}
 	}
 	if len(ev) == 0 {
-		c.Text(28, top+60, "Nothing yet.", 26, false, cDim)
+		msg := "Nothing yet."
+		switch a.filter {
+		case "up":
+			msg = "No uploads yet."
+		case "down":
+			msg = "No downloads yet."
+		case "problems":
+			msg = "No problems."
+		}
+		c.TextCenter(image.Rect(0, view.Min.Y+40, u.w, view.Min.Y+80), msg, 24, false, cDim)
 		return
 	}
-	view := image.Rect(28, top, u.w-40, body.Max.Y-20)
-	n := len(ev)
-	u.list(c, view, &a.st, n, 76, 6, func(cc *Canvas, i int, r image.Rectangle) {
-		e := ev[n-1-i]
-		cc.RoundRect(r, 12, cPanel)
-		col := cDim
+	u.list(c, view, &a.st, len(ev), 92, 10, func(cc *Canvas, i int, r image.Rectangle) {
+		e := ev[i]
+		cc.RoundRect(r, 14, cPanel)
+		mid := r.Min.Y + r.Dy()/2
+		cc.Circle(r.Min.X+46, mid, 28, cPanel2)
+		mcol := cDim
+		route := 0 // 1 up, -1 down
 		switch e.Kind {
 		case "download":
-			cc.iconArrowDown(r.Min.X+36, r.Min.Y+38, 28, cAccent)
+			cc.iconArrowDown(r.Min.X+46, mid, 28, cAccent)
+			route = -1
 		case "upload":
-			cc.iconArrowUp(r.Min.X+36, r.Min.Y+38, 28, cGood)
+			cc.iconArrowUp(r.Min.X+46, mid, 28, cGood)
+			route = 1
 		case "conflict":
-			col = cWarn
-			cc.Circle(r.Min.X+36, r.Min.Y+38, 10, cWarn)
+			mcol = cWarn
+			cc.iconBang(r.Min.X+46, mid, 26, cWarn)
 		case "error":
-			col = cBad
-			cc.Circle(r.Min.X+36, r.Min.Y+38, 10, cBad)
+			mcol = cBad
+			cc.iconBang(r.Min.X+46, mid, 26, cBad)
+		case "freed":
+			cc.iconCloud(r.Min.X+46, mid, 30, cDim)
+		case "same":
+			cc.iconCheck(r.Min.X+46, mid, 26, cGood)
 		default:
-			cc.Circle(r.Min.X+36, r.Min.Y+38, 7, cFaint)
+			cc.Circle(r.Min.X+46, mid, 6, cFaint)
 		}
-		title := e.Text
+		right := r.Max.X - 440
 		if e.Path != "" {
-			title = filepath.Base(e.Path) + ": " + e.Text
+			name, where := splitPath(e.Path, labels[e.Root], a.root == "")
+			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, right, r.Min.Y+50), name, 24, true, cText)
+			sub, scol := where, cFaint
+			if route == 0 { // what happened matters more than where, for these
+				sub, scol = strings.SplitN(e.Text, " Details: ", 2)[0], mcol
+			}
+			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, right, r.Min.Y+80), sub, 18, false, scol)
+		} else {
+			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, right, r.Min.Y+50), strings.SplitN(e.Text, " Details: ", 2)[0], 22, true, cText)
+			if l := labels[e.Root]; l != "" {
+				cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, right, r.Min.Y+80), l, 18, false, cFaint)
+			}
 		}
-		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+6, r.Max.X-200, r.Min.Y+44), title, 22, true, col)
-		sub := labels[e.Root]
-		if e.Path != "" {
-			sub += " › " + strings.ReplaceAll(e.Path, "/", " › ")
+		if p := provs[e.Root]; p != "" {
+			if route != 0 {
+				routeIcons(cc, r.Max.X-420, mid, route > 0, p)
+			} else {
+				cc.brand(p, r.Max.X-345, mid, 30)
+			}
 		}
+		cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+12, r.Max.X-52, r.Min.Y+50), e.Time.Format("3:04 PM"), 20, true, cDim)
+		when := dayLabel(e.Time)
 		if e.Bytes > 0 {
-			sub += " · " + formatBytes(e.Bytes)
+			when += " · " + formatBytes(e.Bytes)
 		}
-		cc.TextIn(image.Rect(r.Min.X+70, r.Min.Y+40, r.Max.X-220, r.Max.Y-6), sub, 18, false, cFaint)
-		cc.TextRight(image.Rect(r.Max.X-210, r.Min.Y, r.Max.X-50, r.Max.Y), ago(e.Time), 20, false, cFaint)
-		cc.iconChevron(r.Max.X-28, r.Min.Y+r.Dy()/2, 22, false, cDim)
-		label := labels[e.Root]
-		u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label}) })
+		cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+50, r.Max.X-52, r.Min.Y+80), when, 18, false, cFaint)
+		cc.iconChevron(r.Max.X-28, mid, 22, false, cDim)
+		label, prov := labels[e.Root], provs[e.Root]
+		u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov}) })
 	})
+}
+
+// splitPath gives a file's name and where it is: its folders, after the synced folder's name when withRoot.
+func splitPath(p, rootLabel string, withRoot bool) (name, where string) {
+	name = filepath.Base(p)
+	var parts []string
+	if withRoot && rootLabel != "" {
+		parts = append(parts, rootLabel)
+	}
+	if d := filepath.Dir(p); d != "." {
+		parts = append(parts, strings.Split(d, "/")...)
+	}
+	if len(parts) == 0 {
+		return name, rootLabel
+	}
+	return name, strings.Join(parts, " › ")
+}
+
+// routeIcons shows where a file went, read left to right: the MPC → the cloud's icon for an upload, the cloud's icon →
+// the MPC for a download. 150 px wide.
+func routeIcons(c *Canvas, x, cy int, up bool, provider string) {
+	mpc, cloud, col := x+22, x+128, cGood
+	if !up {
+		mpc, cloud, col = x+128, x+22, cAccent
+	}
+	c.iconMPC(mpc, cy, 38, cDim, cPanel)
+	if !c.brand(provider, cloud, cy, 36) {
+		c.iconCloud(cloud, cy, 36, cDim)
+	}
+	ax0, ax1 := x+56, x+94
+	c.Stroke([]image.Point{{ax0, cy}, {ax1, cy}}, 3, col)
+	c.Stroke([]image.Point{{ax1 - 7, cy - 7}, {ax1, cy}, {ax1 - 7, cy + 7}}, 3, col)
+}
+
+// dayLabel: Today, Yesterday, or the date.
+func dayLabel(t time.Time) string {
+	now := time.Now()
+	y1, m1, d1 := t.Date()
+	y2, m2, d2 := now.Date()
+	switch {
+	case y1 == y2 && m1 == m2 && d1 == d2:
+		return "Today"
+	case t.After(time.Date(y2, m2, d2, 0, 0, 0, 0, now.Location()).AddDate(0, 0, -1)):
+		return "Yesterday"
+	case y1 == y2:
+		return t.Format("Mon, Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
 }
 
 // eventScreen shows one Sync history or Recent activity entry in full: the rows cut long text off to fit.
 type eventScreen struct {
-	e     vault.Event
-	label string
+	e        vault.Event
+	label    string
+	provider string
 }
 
 func (es *eventScreen) Title() string { return "Details" }
@@ -1294,10 +1522,25 @@ func (es *eventScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	case "freed":
 		what = "Freed up"
 		c.Circle(r.Min.X+48, r.Min.Y+52, 9, cFaint)
+	case "same":
+		what = "Already in the cloud"
+		c.iconCheck(r.Min.X+48, r.Min.Y+52, 28, cGood)
+	case "waiting":
+		what = "Waiting to sync"
+		c.iconArrowUp(r.Min.X+48, r.Min.Y+52, 32, cDim)
 	default:
 		c.Circle(r.Min.X+48, r.Min.Y+52, 9, cFaint)
 	}
-	c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+28, r.Max.X-32, r.Min.Y+76), what, 30, true, cText)
+	c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+28, r.Max.X-220, r.Min.Y+76), what, 30, true, cText)
+	switch {
+	case es.provider == "":
+	case e.Kind == "upload" || e.Kind == "waiting":
+		routeIcons(c, r.Max.X-190, r.Min.Y+52, true, es.provider)
+	case e.Kind == "download":
+		routeIcons(c, r.Max.X-190, r.Min.Y+52, false, es.provider)
+	default:
+		c.brand(es.provider, r.Max.X-60, r.Min.Y+52, 36)
+	}
 	x, w := r.Min.X+32, r.Dx()-64
 	msg, tech, _ := strings.Cut(e.Text, " Details: ")
 	y := c.ParagraphMax(x, r.Min.Y+124, w, msg, 24, true, col, 34, 4)
@@ -1324,7 +1567,9 @@ func (es *eventScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	} else {
 		line("Folder", es.label, 1)
 	}
-	line("When", e.Time.Format("Mon, Jan 2, 2006, 3:04:05 PM")+" ("+ago(e.Time)+")", 1)
+	if !e.Time.IsZero() {
+		line("When", e.Time.Format("Mon, Jan 2, 2006, 3:04:05 PM")+" ("+ago(e.Time)+")", 1)
+	}
 	if e.Bytes > 0 {
 		line("Size", formatBytes(e.Bytes), 1)
 	}

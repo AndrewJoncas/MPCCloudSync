@@ -361,6 +361,20 @@ func (u *UI) header(c *Canvas, scr Screen, s *app.Snapshot) {
 		c.RoundRect(pill, 20, cPanel2)
 		c.Circle(pill.Min.X+20, 38, 7, col)
 		c.TextIn(image.Rect(pill.Min.X+36, 18, pill.Max.X-8, 58), label, 22, true, cText)
+		// the pill opens what it's about: what's waiting, or the problems
+		filter := ""
+		pending, problems := 0, 0
+		for _, r := range s.Roots {
+			pending += r.Status.Pending
+			problems += r.Status.Problems
+		}
+		switch {
+		case pending > 0:
+			filter = "waiting"
+		case problems > 0:
+			filter = "problems"
+		}
+		u.onTap(image.Rect(pill.Min.X, 6, pill.Max.X, 70), func() { u.Push(&activityScreen{filter: filter}) })
 		act := image.Rect(u.w-212, 6, u.w-120, 70)
 		c.iconList(act.Min.X+46, 38, 34, cText)
 		u.onTap(act, func() { u.Push(&activityScreen{}) })

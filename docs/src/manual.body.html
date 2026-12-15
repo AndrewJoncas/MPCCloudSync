@@ -11,7 +11,8 @@ description: How to use Cloud Sync on the Akai MPC: accounts, Cloud Folders, Bac
 <ul>
   <li><b>Accounts</b> lists each OneDrive and Google Drive account you've signed in to.</li>
   <li><b>Synced folders</b> lists each folder that syncs, with its status.</li>
-  <li>The status at the top summarizes all folders. The list icon beside it opens <b>Recent activity</b>, and the gear opens <b>Settings</b>.</li>
+  <li>The status at the top summarizes all folders. Tap it to see what's behind it, such as the changes that are waiting. The list icon beside it opens <b>Recent activity</b>, and the gear opens <b>Settings</b>.</li>
+  <li>In the folder list, tap a folder's status, such as <b>2 changes waiting</b>, to see those changes.</li>
 </ul>
 <table>
   <tr><th>Status</th><th>Meaning</th></tr>
@@ -55,8 +56,8 @@ description: How to use Cloud Sync on the Akai MPC: accounts, Cloud Folders, Bac
 <img class="shot" src="assets/shots/folder.png" alt="A folder's screen">
 <table>
   <tr><th>Control</th><th>What it does</th></tr>
-  <tr><td>Status</td><td>Tap the status to see what's behind it: the files that can't sync, <b>Sign in again</b> or the sync history.</td></tr>
-  <tr><td>Sync history</td><td>Lists what this folder uploaded and downloaded, newest first, with files transferring now at the top. While files upload, this bar shows how many files are left and how much of the whole batch is uploaded. Tap an entry to see all of it, including the full path, the exact time and any details from the cloud.</td></tr>
+  <tr><td>Status</td><td>Tap the status to see what's behind it: the changes that are waiting, the files that can't sync, <b>Sign in again</b> or the sync history.</td></tr>
+  <tr><td>Sync history</td><td>Lists what this folder uploaded and downloaded, newest first. Each entry shows where the file went, with the MPC, OneDrive and Google Drive icons. Use the filters at the top to see only the changes that are waiting (and why), uploads, downloads or problems. While files upload, this bar shows how many files are left and how much of the whole batch is uploaded. Tap an entry to see all of it, including the full path, the exact time and any details from the cloud.</td></tr>
   <tr><td>Sync now</td><td>Syncs the folder right away. The button shows <b>Syncing…</b> until it finishes. The status above the button shows the result.</td></tr>
   <tr><td>Pause</td><td>Stops syncing this folder until you tap <b>Resume</b>. Files already on the MPC still open, and changes wait.</td></tr>
   <tr><td>Keep all files on the MPC</td><td>Downloads every file in the folder and never frees up space, so the whole folder works without internet, for example at a gig. Syncing continues in both directions.</td></tr>
@@ -82,7 +83,7 @@ description: How to use Cloud Sync on the Akai MPC: accounts, Cloud Folders, Bac
   <li><b>Free up after</b> The default for Cloud Sync Folders and Cloud Folders, which is 365 days on a new installation. Tap the number to enter any number of days. Each folder can have its own setting.</li>
   <li><b>Check for updates</b> On by default. Once a day, Cloud Sync checks this website for a newer version. When one is available, Cloud Sync tells you once after the MPC starts, and in <b>Settings</b>. The check also adds your MPC to an anonymous install count: a random number, the version and the chip type. For details, see the <a href="privacy.html">privacy policy</a>. Nothing about you or your files is sent. Turning this off stops both.</li>
   <li><b>Update now</b> Downloads the new version, checks it against its SHA-256 checksum and asks before it installs anything. Cloud Sync then restarts. The MPC also restarts if the update changes the <b>Menu</b> tile, and Cloud Sync tells you first. <b>Check now</b> looks for a new version right away. You can also update with the <a href="setup.html">install command</a>.</li>
-  <li><b>Recent activity</b> The latest downloads, uploads, conflicts and problems in every folder. Tap an entry to see all of it.</li>
+  <li><b>Recent activity</b> The latest downloads, uploads, conflicts and problems in every folder, with the same filters as Sync history. Tap an entry to see all of it. The history keeps the latest 2,000 entries, and it remains after Cloud Sync restarts or updates.</li>
 </ul>
 
 <h2 id="conflicts">Conflicts</h2>

@@ -352,3 +352,90 @@ func (r *Root) ProblemFiles(most int, left bool) []ProblemFile {
 	}
 	return out
 }
+
+// WaitingChange is one change waiting to reach the cloud, and why it's waiting, in plain words.
+type WaitingChange struct {
+	Path        string
+	Kind        string // "upload", "folder" (to create), "move" (rename in the cloud), "delete"
+	Size        int64
+	Why         string
+	Now         bool  // it's being sent right now
+	Held        bool  // the cloud holds the name; Why says when Cloud Sync tries again
+	Done, Total int64 // while it's being sent
+}
+
+// WaitingChanges lists the changes counted in Status.Pending (at most most of them): the ones moving now first, then
+// by path. n is how many there are in all.
+func (r *Root) WaitingChanges(most int) (out []WaitingChange, n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var outside []string
+	for p, e := range r.ix.Entries {
+		if e.Dir && (IsNameProblem(e.Err) || e.Left && e.RID == "") {
+			outside = append(outside, p+"/")
+		}
+	}
+	now := r.now()
+	paused := r.Spec.Paused
+	for p, e := range r.ix.Entries {
+		if p == "" || e.Left || e.Err != "" || len(outside) > 0 && underAny(p, outside) {
+			continue
+		}
+		w := WaitingChange{Path: p, Size: e.Size}
+		switch {
+		case e.Dir && (e.RID == "" || e.Moved):
+			w.Kind, w.Size = "folder", 0
+			if e.RID != "" {
+				w.Kind = "move"
+			}
+		case e.Dir:
+			continue
+		case e.Dirty:
+			w.Kind = "upload"
+		case e.Moved:
+			w.Kind = "move"
+		default:
+			continue
+		}
+		parent := r.ix.get(parentOf(p))
+		t := r.transfers[p]
+		switch {
+		case t != nil && t.Up:
+			w.Now, w.Done, w.Total = true, t.Done, t.Total
+			w.Why = "Uploading now."
+		case paused:
+			w.Why = "Syncing is paused for this folder."
+		case now.Before(r.held[e]):
+			w.Held = true
+			w.Why = "OneDrive is still holding this name for an earlier upload that didn't finish. Cloud Sync tries again at " +
+				r.held[e].Local().Format("3:04 PM") + "."
+		case parent == nil || parent.RID == "":
+			w.Why = "Waiting for its folder to be created in the cloud."
+		case w.Kind == "upload" && (r.writers[e] > 0 || now.Sub(r.lastWrite[e]) < r.env.QuietPeriod):
+			w.Why = "Waiting for the file to stop changing."
+		case r.fails[e] > 0:
+			w.Why = "The last try didn't work. Cloud Sync tries again soon."
+		case w.Kind == "upload":
+			w.Why = "Waiting to upload."
+		case w.Kind == "folder":
+			w.Why = "Waiting to create this folder in the cloud."
+		default:
+			w.Why = "Waiting to rename this in the cloud."
+		}
+		out = append(out, w)
+	}
+	for _, t := range r.ix.Tomb {
+		out = append(out, WaitingChange{Path: t.Path, Kind: "delete", Why: "Deleted on the MPC. Waiting to delete it in the cloud."})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Now != out[j].Now {
+			return out[i].Now
+		}
+		return out[i].Path < out[j].Path
+	})
+	n = len(out)
+	if len(out) > most {
+		out = out[:most]
+	}
+	return out, n
+}

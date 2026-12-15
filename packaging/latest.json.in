@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "message": "Uploads that stop partway now continue where they stopped, on OneDrive and Google Drive. Sync now just shows Syncing… while it works.",
+  "message": "Sync history shows where each file went, with OneDrive and Google Drive icons, and has filters. Tap changes waiting to see them and why. The history now remains after restarts and updates.",
   "notices": [],
   "downloads": {
     "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v@VERSION@/MPCCloudSync-@VERSION@-mpc-armv7.zip", "sha256": "@SHA_armv7@"},

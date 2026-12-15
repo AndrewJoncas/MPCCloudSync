@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,7 +60,7 @@ type Spec struct {
 type Event struct {
 	Time  time.Time
 	Root  string
-	Kind  string // "download", "upload", "conflict", "error", "freed", "info"
+	Kind  string // "download", "upload", "same" (already in the cloud), "conflict", "error", "freed", "info"
 	Path  string
 	Text  string
 	Bytes int64
@@ -131,6 +132,8 @@ type Root struct {
 	wake                  chan struct{}
 	saveTimer             *time.Timer
 	conflictN             int
+	matched               int   // files found already in the cloud with the same content since the last summary
+	matchedBytes          int64 // and their size
 }
 
 func (r *Root) now() time.Time {
@@ -792,6 +795,7 @@ func (r *Root) meetLocked(p string, e *Entry, it cloud.Item) {
 		r.ix.setRID(p, it.ID)
 		e.ETag, e.Hash, e.Size, e.MTime, e.Dirty = it.ETag, it.Hash, it.Size, it.ModTime, false
 		r.noteLocalStat(p, e)
+		r.matched, r.matchedBytes = r.matched+1, r.matchedBytes+e.Size
 		return
 	}
 	// different things with the same name: the MPC's goes to a conflict name, the cloud's takes the path
@@ -865,6 +869,9 @@ func (r *Root) applyBackupLocked(it cloud.Item, known bool, oldPath, newPath str
 			if it.Folder || (it.Hash != "" && it.Hash == e.Hash) {
 				r.ix.setRID(newPath, it.ID)
 				e.ETag = it.ETag
+				if !it.Folder {
+					r.matched, r.matchedBytes = r.matched+1, r.matchedBytes+e.Size
+				}
 			}
 		}
 		return
@@ -1217,8 +1224,34 @@ func (r *Root) Push(ctx context.Context) error {
 		r.state, r.detail = "ok", ""
 	}
 	r.lastSync = r.now()
+	// one entry for the files that were already in the cloud (a folder added again, or one already uploaded another
+	// way): nothing was sent, but the history says what happened to them
+	matched, mb := r.matched, r.matchedBytes
+	r.matched, r.matchedBytes = 0, 0
 	r.mu.Unlock()
+	if matched > 0 {
+		text := plural(matched, "file was", "files were") + " already in the cloud, so they weren't uploaded again."
+		if matched == 1 {
+			text = "1 file was already in the cloud, so it wasn't uploaded again."
+		}
+		r.emit("same", "", text, mb)
+	}
 	return nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return commas(n) + " " + many
+}
+
+func commas(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func underAny(p string, dirs []string) bool {
@@ -1571,6 +1604,7 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 			e.Dirty, e.Size = false, fi.Size()
 			r.noteLocalStat(rel, e)
 			r.markDirty()
+			r.matched, r.matchedBytes = r.matched+1, r.matchedBytes+e.Size
 		}
 		r.mu.Unlock()
 		return nil
@@ -1644,6 +1678,7 @@ func (r *Root) upload(ctx context.Context, p cloud.Provider, rel string, e *Entr
 				r.ix.setRID(rel, existing.ID)
 				e.ETag, e.Hash, e.Dirty, e.MTime, e.Size = existing.ETag, existing.Hash, false, existing.ModTime, existing.Size
 				r.noteLocalStat(rel, e)
+				r.matched, r.matchedBytes = r.matched+1, r.matchedBytes+e.Size
 			} else if r.Spec.Kind == KindBackup {
 				q := r.conflictName(rel)
 				r.mu.Unlock()

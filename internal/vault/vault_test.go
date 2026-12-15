@@ -1148,3 +1148,34 @@ func TestCutOffUploadsCarryOn(t *testing.T) {
 		t.Fatalf("newer version not uploaded cleanly (%d sessions left)", g.fg.Sessions())
 	}
 }
+
+// A folder whose files are already in the cloud (added again, say) uploads nothing, and the history says so in one
+// entry instead of staying silent.
+func TestAlreadyInTheCloudIsInTheHistory(t *testing.T) {
+	g := newRig(t)
+	local := t.TempDir()
+	for _, n := range []string{"a.wav", "b.wav"} {
+		os.WriteFile(filepath.Join(local, n), []byte("same "+n), 0o644)
+		g.fg.Put("/P/"+n, []byte("same "+n))
+	}
+	r := g.root(KindBackup, "/P", local)
+	r.Scan()
+	g.sync(r)
+	var same, ups int
+	g.evMu.Lock()
+	for _, e := range g.events {
+		switch e.Kind {
+		case "same":
+			same++
+			if !strings.HasPrefix(e.Text, "2 files were already in the cloud") {
+				t.Errorf("summary: %q", e.Text)
+			}
+		case "upload":
+			ups++
+		}
+	}
+	g.evMu.Unlock()
+	if same != 1 || ups != 0 {
+		t.Fatalf("%d summaries and %d uploads; want 1 and 0", same, ups)
+	}
+}

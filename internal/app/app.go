@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -98,6 +99,7 @@ type App struct {
 	failed      map[string]failedRoot // folders that couldn't start: shown with why, and can still be removed
 	sign        *signIn
 	activity    []vault.Event
+	actSave     *time.Timer // a save of the history is due
 	busy        string
 	busyDone    float64
 	fuseErr     string
@@ -128,6 +130,9 @@ func New(opt Options) (*App, error) {
 	}
 	if a.cfg.DeviceName == "" {
 		a.cfg.DeviceName = device.Name()
+	}
+	if loadJSON(a.activityFile(), &a.activity) == nil && len(a.activity) > KeepActivity {
+		a.activity = a.activity[len(a.activity)-KeepActivity:]
 	}
 	if opt.Version != "" && a.cfg.LastVersion != opt.Version {
 		if a.cfg.LastVersion != "" || len(a.cfg.Roots) > 0 {
@@ -198,11 +203,40 @@ func (a *App) newProvider(provider string, src *msauth.Source) cloud.Provider {
 	return c
 }
 
+// KeepActivity is how many history entries are kept (all folders together), across restarts and updates.
+const KeepActivity = 2000
+
+func (a *App) activityFile() string { return filepath.Join(a.opt.Dir, "activity.json") }
+
+// saveActivity writes the history now. It's kept in a file so a restart or an update doesn't empty it.
+func (a *App) saveActivity() {
+	a.mu.Lock()
+	ev := append([]vault.Event(nil), a.activity...)
+	if a.actSave != nil {
+		a.actSave.Stop()
+		a.actSave = nil
+	}
+	a.mu.Unlock()
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return
+	}
+	tmp := a.activityFile() + ".new"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		a.logf("saving the history: %v", err)
+		return
+	}
+	os.Rename(tmp, a.activityFile())
+}
+
 func (a *App) emit(e vault.Event) {
 	a.mu.Lock()
 	a.activity = append(a.activity, e)
-	if len(a.activity) > 300 {
-		a.activity = a.activity[len(a.activity)-300:]
+	if len(a.activity) > KeepActivity {
+		a.activity = append([]vault.Event(nil), a.activity[len(a.activity)-KeepActivity:]...)
+	}
+	if a.actSave == nil { // at most one save every few seconds, however busy
+		a.actSave = time.AfterFunc(5*time.Second, a.saveActivity)
 	}
 	a.mu.Unlock()
 	if e.Kind == "error" || e.Kind == "conflict" {
@@ -268,6 +302,7 @@ func (a *App) Stop() {
 	for _, rt := range rts {
 		a.stopRoot(rt)
 	}
+	a.saveActivity()
 }
 
 func (a *App) accountList() []*account {
@@ -782,8 +817,9 @@ type RootView struct {
 	KeepLocal, Paused, MirrorDeletes       bool
 	FreeUpDays                             int
 	Problem                                string
-	ProblemFiles                           []vault.ProblemFile // files that can't sync (a few), with why
-	LeftFiles                              []vault.ProblemFile // files left on the MPC only, by choice (a few)
+	ProblemFiles                           []vault.ProblemFile   // files that can't sync (a few), with why
+	LeftFiles                              []vault.ProblemFile   // files left on the MPC only, by choice (a few)
+	Waiting                                []vault.WaitingChange // changes waiting to reach the cloud, and why (the first few hundred)
 	Status                                 vault.Status
 }
 
@@ -854,6 +890,9 @@ func (a *App) Snapshot() Snapshot {
 		}
 		if v.Status.Left > 0 {
 			v.LeftFiles = rt.r.ProblemFiles(50, true)
+		}
+		if v.Status.Pending > 0 {
+			v.Waiting, _ = rt.r.WaitingChanges(300)
 		}
 		rt.mnt.Lock()
 		v.Problem = rt.mountErr
