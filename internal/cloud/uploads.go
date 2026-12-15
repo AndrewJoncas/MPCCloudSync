@@ -68,9 +68,25 @@ func (u *Uploads) save() {
 		return
 	}
 	os.MkdirAll(filepath.Dir(u.File), 0o700)
+	// written through to storage before it replaces the old list, so a power cut leaves the old list or the new one
 	tmp := u.File + ".new"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		os.Rename(tmp, u.File)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if f.Close() != nil || err != nil {
+		os.Remove(tmp)
+		return
+	}
+	if os.Rename(tmp, u.File) == nil {
+		if d, err := os.Open(filepath.Dir(u.File)); err == nil {
+			d.Sync()
+			d.Close()
+		}
 	}
 }
 
