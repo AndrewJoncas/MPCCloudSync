@@ -3,7 +3,7 @@
   "message": "Sync history shows where each file went, with OneDrive and Google Drive icons, and has filters. Tap changes waiting to see them and why. The history now remains after restarts and updates.",
   "notices": [],
   "downloads": {
-    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.17/MPCCloudSync-1.2.17-mpc-armv7.zip", "sha256": "f399cb97471f47d9c2ce244ce2746c1a92fdccc94959cf6124e0528bf91eb093"},
-    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.17/MPCCloudSync-1.2.17-mpc-aarch64.zip", "sha256": "af65366c92f6d9dfb24e98cde39cdc2fec24a935dd8cb00692adbc6986cf4d4c"}
+    "armv7": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.17/MPCCloudSync-1.2.17-mpc-armv7.zip", "sha256": "8e8d3adc474aa300a4ccf9019c4cfcbbe24279c08b0c06d4c3856ac6c8f4ebf1"},
+    "aarch64": {"url": "https://github.com/AndrewJoncas/MPCCloudSync/releases/download/v1.2.17/MPCCloudSync-1.2.17-mpc-aarch64.zip", "sha256": "aafdfdf8bc30f96025343cc3c46f73ed5f27a0ecba9962010945c6cf92072ef0"}
   }
 }

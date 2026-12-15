@@ -18,8 +18,8 @@ func historySnapshot() app.Snapshot {
 		{ID: "od", Label: "OneDrive - Joncas.Net", Email: "andrew@joncas.net", Provider: "onedrive", State: "ok", Used: 747e9, Total: 1.1e12},
 	}
 	roots := []app.RootView{
-		{ID: "p", Kind: string(vault.KindCloudBacked), Label: "Projects", Account: "od", AccountLabel: "OneDrive - Joncas.Net",
-			Status: vault.Status{State: "ok", Files: 7948, Pending: 3, Problems: 1, LastSync: now},
+		{ID: "p", Kind: string(vault.KindCloudBacked), Label: "Projects", Account: "od", AccountLabel: "OneDrive - Joncas.Net", RemotePath: "/Documents/MPCCloudSync/MPC One/Projects",
+			Status:       vault.Status{State: "ok", Files: 7948, Pending: 3, Problems: 1, LastSync: now},
 			ProblemFiles: []vault.ProblemFile{{Path: "Beat?.xpj", Why: vault.NameNotAllowed + `: it contains "?"`}},
 			Waiting: []vault.WaitingChange{
 				{Path: "Trust me_[ProjectData]/Vocal Chop 2.WAV", Kind: "upload", Size: 31 << 20, Now: true, Done: 12 << 20, Total: 31 << 20, Why: "Uploading now."},
@@ -27,8 +27,8 @@ func historySnapshot() app.Snapshot {
 					Why: "OneDrive is still holding this name for an earlier upload that didn't finish. Cloud Sync tries again at 7:42 PM."},
 				{Path: "A nice ride_[ProjectData]/TrapSoul-Melodic 1 Cmaj 130.WAV", Kind: "upload", Size: 22 << 20, Why: "Waiting to upload."},
 			}},
-		{ID: "s", Kind: string(vault.KindCloudBacked), Label: "Samples", Account: "gd", AccountLabel: "Google Drive", Status: vault.Status{State: "ok", Files: 1, LastSync: now}},
-		{ID: "sp", Kind: string(vault.KindCloudBacked), Label: "Splice", Account: "od", AccountLabel: "OneDrive - Joncas.Net", Status: vault.Status{State: "ok", Files: 41, LastSync: now}},
+		{ID: "s", Kind: string(vault.KindCloudBacked), Label: "Samples", Account: "gd", AccountLabel: "Google Drive", RemotePath: "/MPCCloudSync/MPC One/Samples", Status: vault.Status{State: "ok", Files: 1, LastSync: now}},
+		{ID: "sp", Kind: string(vault.KindCloudBacked), Label: "Splice", Account: "od", AccountLabel: "OneDrive - Joncas.Net", RemotePath: "/Documents/MPCCloudSync/MPC One/Splice", Status: vault.Status{State: "ok", Files: 41, LastSync: now}},
 	}
 	ev := []vault.Event{
 		{Time: now.Add(-26 * time.Hour), Kind: "info", Text: "Signed in to Google Drive as Andrew@Joncas.net"},
@@ -66,8 +66,8 @@ func TestHistoryShots(t *testing.T) {
 		{"home", nil}, {"all", &activityScreen{}}, {"waiting", &activityScreen{filter: "waiting"}}, {"uploaded", &activityScreen{filter: "up"}},
 		{"problems", &activityScreen{filter: "problems"}}, {"folder-waiting", &activityScreen{root: "p", label: "Projects", filter: "waiting"}},
 		{"folder-all", &activityScreen{root: "sp", label: "Splice"}},
-		{"detail-upload", &eventScreen{e: s.Activity[5], label: "Projects", provider: "onedrive"}},
-		{"detail-waiting", &eventScreen{e: vault.Event{Kind: "waiting", Root: "p", Path: s.Roots[0].Waiting[1].Path, Text: s.Roots[0].Waiting[1].Why, Bytes: 9 << 20}, label: "Projects", provider: "onedrive"}},
+		{"detail-upload", &eventScreen{e: s.Activity[5], label: "Projects", provider: "onedrive", dest: "OneDrive - Joncas.Net › Documents › MPCCloudSync › MPC One › Projects"}},
+		{"detail-waiting", &eventScreen{e: vault.Event{Kind: "waiting", Root: "p", Path: s.Roots[0].Waiting[1].Path, Text: s.Roots[0].Waiting[1].Why, Bytes: 9 << 20}, label: "Projects", provider: "onedrive", dest: "OneDrive - Joncas.Net › Documents › MPCCloudSync › MPC One › Projects"}},
 	} {
 		u.mu.Lock()
 		u.Home()

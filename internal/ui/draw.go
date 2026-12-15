@@ -288,13 +288,13 @@ func Ellipsize(s string, width int, size float64, bold bool) string {
 	lo, hi := 0, len(rs)
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
-		if TextWidth(string(rs[:mid])+"...", size, bold) <= width {
+		if TextWidth(string(rs[:mid])+"…", size, bold) <= width {
 			lo = mid
 		} else {
 			hi = mid - 1
 		}
 	}
-	return string(rs[:lo]) + "..."
+	return string(rs[:lo]) + "…"
 }
 
 // Wrap breaks s into lines no wider than width.

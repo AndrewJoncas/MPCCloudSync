@@ -99,7 +99,8 @@ type App struct {
 	failed      map[string]failedRoot // folders that couldn't start: shown with why, and can still be removed
 	sign        *signIn
 	activity    []vault.Event
-	actSave     *time.Timer // a save of the history is due
+	actSaved    time.Time // when the history was last saved
+	actDirty    bool      // and it has changed since
 	busy        string
 	busyDone    float64
 	fuseErr     string
@@ -212,10 +213,7 @@ func (a *App) activityFile() string { return filepath.Join(a.opt.Dir, "activity.
 func (a *App) saveActivity() {
 	a.mu.Lock()
 	ev := append([]vault.Event(nil), a.activity...)
-	if a.actSave != nil {
-		a.actSave.Stop()
-		a.actSave = nil
-	}
+	a.actSaved, a.actDirty = time.Now(), false
 	a.mu.Unlock()
 	b, err := json.Marshal(ev)
 	if err != nil {
@@ -235,10 +233,12 @@ func (a *App) emit(e vault.Event) {
 	if len(a.activity) > KeepActivity {
 		a.activity = append([]vault.Event(nil), a.activity[len(a.activity)-KeepActivity:]...)
 	}
-	if a.actSave == nil { // at most one save every few seconds, however busy
-		a.actSave = time.AfterFunc(5*time.Second, a.saveActivity)
-	}
+	a.actDirty = true
+	due := time.Since(a.actSaved) > 5*time.Second // at most one save every few seconds, however busy; Stop saves the rest
 	a.mu.Unlock()
+	if due {
+		a.saveActivity()
+	}
 	if e.Kind == "error" || e.Kind == "conflict" {
 		a.logf("%s %s: %s %s", e.Kind, e.Root, e.Path, e.Text)
 	}
@@ -302,7 +302,12 @@ func (a *App) Stop() {
 	for _, rt := range rts {
 		a.stopRoot(rt)
 	}
-	a.saveActivity()
+	a.mu.Lock()
+	dirty := a.actDirty
+	a.mu.Unlock()
+	if dirty {
+		a.saveActivity()
+	}
 }
 
 func (a *App) accountList() []*account {

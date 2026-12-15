@@ -1212,10 +1212,11 @@ type waitingRow struct {
 	root     string
 	label    string
 	provider string
+	dest     string // the folder in the cloud, in full: account › folders
 }
 
 func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
-	labels, provs := map[string]string{}, map[string]string{}
+	labels, provs, dests := map[string]string{}, map[string]string{}, map[string]string{}
 	acctProv := map[string]string{}
 	for _, ac := range s.Accounts {
 		acctProv[ac.ID] = ac.Provider
@@ -1225,6 +1226,7 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 	var problemRoots []app.RootView
 	for _, r := range s.Roots {
 		labels[r.ID], provs[r.ID] = r.Label, acctProv[r.Account]
+		dests[r.ID] = cloudPath(r.AccountLabel, r.RemotePath)
 		if a.root != "" && r.ID != a.root {
 			continue
 		}
@@ -1237,7 +1239,7 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 			problemRoots = append(problemRoots, r)
 		}
 		for _, w := range r.Waiting {
-			waiting = append(waiting, waitingRow{w: w, root: r.ID, label: r.Label, provider: provs[r.ID]})
+			waiting = append(waiting, waitingRow{w: w, root: r.ID, label: r.Label, provider: provs[r.ID], dest: dests[r.ID]})
 		}
 	}
 	// filter chips
@@ -1273,30 +1275,33 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 			return
 		}
 		n := len(waiting)
-		u.list(c, view, &a.st, n, 92, 10, func(cc *Canvas, i int, r image.Rectangle) {
+		u.list(c, view, &a.st, n, rowH, 10, func(cc *Canvas, i int, r image.Rectangle) {
 			wr := waiting[i]
 			w := wr.w
 			cc.RoundRect(r, 14, cPanel)
-			mid := r.Min.Y + r.Dy()/2
-			cc.Circle(r.Min.X+46, mid, 28, cPanel2)
 			icol := cDim
 			if w.Now {
 				icol = cGood
 			} else if w.Held {
 				icol = cWarn
 			}
-			switch w.Kind {
-			case "folder":
-				cc.iconFolder(r.Min.X+46, mid, 30, icol)
-			case "delete":
-				cc.iconCross(r.Min.X+46, mid, 22, icol)
-			default:
-				cc.iconArrowUp(r.Min.X+46, mid, 28, icol)
+			kindIcons(cc, r, wr.provider, func(x, y int) {
+				switch w.Kind {
+				case "folder":
+					cc.iconFolder(x, y, 30, icol)
+				case "delete":
+					cc.iconCross(x, y, 22, icol)
+				default:
+					cc.iconArrowUp(x, y, 28, icol)
+				}
+			})
+			why, wcol := w.Why, cDim
+			if w.Now {
+				wcol = cAccent
+			} else if w.Held {
+				wcol = cWarn
 			}
-			name, where := splitPath(w.Path, wr.label, a.root == "")
-			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, r.Max.X-440, r.Min.Y+50), name, 24, true, cText)
-			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, r.Max.X-440, r.Min.Y+80), where, 18, false, cFaint)
-			routeIcons(cc, r.Max.X-420, mid, true, wr.provider)
+			rowText(cc, r, filepath.Base(w.Path), why, wcol, "To "+withDirs(wr.dest, w.Path))
 			state, scol := "Waiting", cDim
 			switch {
 			case w.Now && w.Total > 0:
@@ -1312,17 +1317,17 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 			case w.Kind == "folder":
 				state = "To create"
 			}
-			cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+12, r.Max.X-52, r.Min.Y+50), state, 20, true, scol)
+			cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+12, r.Max.X-52, r.Min.Y+48), state, 20, true, scol)
 			if w.Size > 0 {
-				cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+50, r.Max.X-52, r.Min.Y+80), formatBytes(w.Size), 18, false, cFaint)
+				cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+48, r.Max.X-52, r.Min.Y+76), formatBytes(w.Size), 18, false, cFaint)
 			}
 			if w.Now && w.Total > 0 {
-				progressBar(cc, image.Rect(r.Min.X+92, r.Max.Y-10, r.Max.X-52, r.Max.Y-5), float64(w.Done)/float64(w.Total), cAccent)
+				progressBar(cc, image.Rect(r.Max.X-200, r.Min.Y+84, r.Max.X-52, r.Min.Y+90), float64(w.Done)/float64(w.Total), cAccent)
 			}
-			cc.iconChevron(r.Max.X-28, mid, 22, false, cDim)
-			e := vault.Event{Kind: "waiting", Root: wr.root, Path: w.Path, Text: w.Why, Bytes: w.Size, Time: time.Time{}}
-			label, prov := wr.label, wr.provider
-			u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov}) })
+			cc.iconChevron(r.Max.X-28, r.Min.Y+r.Dy()/2, 22, false, cDim)
+			e := vault.Event{Kind: "waiting", Root: wr.root, Path: w.Path, Text: w.Why, Bytes: w.Size}
+			label, prov, dest := wr.label, wr.provider, wr.dest
+			u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov, dest: dest}) })
 		})
 		return
 	}
@@ -1383,97 +1388,131 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		c.TextCenter(image.Rect(0, view.Min.Y+40, u.w, view.Min.Y+80), msg, 24, false, cDim)
 		return
 	}
-	u.list(c, view, &a.st, len(ev), 92, 10, func(cc *Canvas, i int, r image.Rectangle) {
+	u.list(c, view, &a.st, len(ev), rowH, 10, func(cc *Canvas, i int, r image.Rectangle) {
 		e := ev[i]
 		cc.RoundRect(r, 14, cPanel)
-		mid := r.Min.Y + r.Dy()/2
-		cc.Circle(r.Min.X+46, mid, 28, cPanel2)
 		mcol := cDim
-		route := 0 // 1 up, -1 down
+		kindIcons(cc, r, provs[e.Root], func(x, y int) {
+			switch e.Kind {
+			case "download":
+				cc.iconArrowDown(x, y, 28, cAccent)
+			case "upload":
+				cc.iconArrowUp(x, y, 28, cGood)
+			case "conflict":
+				cc.iconBang(x, y, 26, cWarn)
+			case "error":
+				cc.iconBang(x, y, 26, cBad)
+			case "freed":
+				cc.iconCloud(x, y, 30, cDim)
+			case "same":
+				cc.iconCheck(x, y, 26, cGood)
+			default:
+				cc.Circle(x, y, 6, cFaint)
+			}
+		})
 		switch e.Kind {
-		case "download":
-			cc.iconArrowDown(r.Min.X+46, mid, 28, cAccent)
-			route = -1
-		case "upload":
-			cc.iconArrowUp(r.Min.X+46, mid, 28, cGood)
-			route = 1
 		case "conflict":
 			mcol = cWarn
-			cc.iconBang(r.Min.X+46, mid, 26, cWarn)
 		case "error":
 			mcol = cBad
-			cc.iconBang(r.Min.X+46, mid, 26, cBad)
-		case "freed":
-			cc.iconCloud(r.Min.X+46, mid, 30, cDim)
-		case "same":
-			cc.iconCheck(r.Min.X+46, mid, 26, cGood)
+		}
+		msg := strings.SplitN(e.Text, " Details: ", 2)[0]
+		dest := dests[e.Root]
+		where := ""
+		switch {
+		case dest == "":
+		case e.Kind == "download":
+			where = "From " + withDirs(dest, e.Path)
+		case e.Kind == "upload":
+			where = "To " + withDirs(dest, e.Path)
 		default:
-			cc.Circle(r.Min.X+46, mid, 6, cFaint)
+			where = withDirs(dest, e.Path)
 		}
-		right := r.Max.X - 440
 		if e.Path != "" {
-			name, where := splitPath(e.Path, labels[e.Root], a.root == "")
-			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, right, r.Min.Y+50), name, 24, true, cText)
-			sub, scol := where, cFaint
-			if route == 0 { // what happened matters more than where, for these
-				sub, scol = strings.SplitN(e.Text, " Details: ", 2)[0], mcol
-			}
-			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, right, r.Min.Y+80), sub, 18, false, scol)
+			rowText(cc, r, filepath.Base(e.Path), msg, mcol, where)
 		} else {
-			cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+12, right, r.Min.Y+50), strings.SplitN(e.Text, " Details: ", 2)[0], 22, true, cText)
-			if l := labels[e.Root]; l != "" {
-				cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+50, right, r.Min.Y+80), l, 18, false, cFaint)
-			}
+			rowText(cc, r, msg, "", cDim, where)
 		}
-		if p := provs[e.Root]; p != "" {
-			if route != 0 {
-				routeIcons(cc, r.Max.X-420, mid, route > 0, p)
-			} else {
-				cc.brand(p, r.Max.X-345, mid, 30)
-			}
-		}
-		cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+12, r.Max.X-52, r.Min.Y+50), e.Time.Format("3:04 PM"), 20, true, cDim)
+		cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+12, r.Max.X-52, r.Min.Y+48), e.Time.Format("3:04 PM"), 20, true, cDim)
 		when := dayLabel(e.Time)
 		if e.Bytes > 0 {
 			when += " · " + formatBytes(e.Bytes)
 		}
-		cc.TextRight(image.Rect(r.Max.X-270, r.Min.Y+50, r.Max.X-52, r.Min.Y+80), when, 18, false, cFaint)
-		cc.iconChevron(r.Max.X-28, mid, 22, false, cDim)
+		cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+48, r.Max.X-52, r.Min.Y+76), when, 18, false, cFaint)
+		cc.iconChevron(r.Max.X-28, r.Min.Y+r.Dy()/2, 22, false, cDim)
 		label, prov := labels[e.Root], provs[e.Root]
-		u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov}) })
+		u.onTap(r, func() { u.Push(&eventScreen{e: e, label: label, provider: prov, dest: dest}) })
 	})
 }
 
-// splitPath gives a file's name and where it is: its folders, after the synced folder's name when withRoot.
-func splitPath(p, rootLabel string, withRoot bool) (name, where string) {
-	name = filepath.Base(p)
-	var parts []string
-	if withRoot && rootLabel != "" {
-		parts = append(parts, rootLabel)
+// rowH is a history row's height: three lines (the name, what happened, where in the cloud).
+const rowH = 108
+
+// kindIcons draws a row's two icons on the left: the cloud's (OneDrive or Google Drive), then what happened (an
+// arrow up or down, a warning) in a circle, drawn by what.
+func kindIcons(c *Canvas, r image.Rectangle, provider string, what func(x, y int)) {
+	mid := r.Min.Y + r.Dy()/2
+	if provider != "" && !c.brand(provider, r.Min.X+38, mid, 36) {
+		c.iconCloud(r.Min.X+38, mid, 32, cDim)
 	}
-	if d := filepath.Dir(p); d != "." {
-		parts = append(parts, strings.Split(d, "/")...)
-	}
-	if len(parts) == 0 {
-		return name, rootLabel
-	}
-	return name, strings.Join(parts, " › ")
+	c.Circle(r.Min.X+104, mid, 28, cPanel2)
+	what(r.Min.X+104, mid)
 }
 
-// routeIcons shows where a file went, read left to right: the MPC → the cloud's icon for an upload, the cloud's icon →
-// the MPC for a download. 150 px wide.
-func routeIcons(c *Canvas, x, cy int, up bool, provider string) {
-	mpc, cloud, col := x+22, x+128, cGood
-	if !up {
-		mpc, cloud, col = x+128, x+22, cAccent
+// rowText: the name, where in the cloud, and what happened (in its colour), on three lines between the icons and the
+// time.
+func rowText(c *Canvas, r image.Rectangle, name, msg string, mcol color.Color, where string) {
+	x0, x1 := r.Min.X+156, r.Max.X-240
+	c.TextIn(image.Rect(x0, r.Min.Y+10, x1, r.Min.Y+46), name, 24, true, cText)
+	y := r.Min.Y + 46
+	if where != "" {
+		c.TextIn(image.Rect(x0, y, x1, y+28), fitPath(where, x1-x0, 18, false), 18, false, cFaint)
+		y += 28
 	}
-	c.iconMPC(mpc, cy, 38, cDim, cPanel)
-	if !c.brand(provider, cloud, cy, 36) {
-		c.iconCloud(cloud, cy, 36, cDim)
+	if msg != "" {
+		c.TextIn(image.Rect(x0, y, x1, y+30), msg, 19, false, mcol)
 	}
-	ax0, ax1 := x+56, x+94
-	c.Stroke([]image.Point{{ax0, cy}, {ax1, cy}}, 3, col)
-	c.Stroke([]image.Point{{ax1 - 7, cy - 7}, {ax1, cy}, {ax1 - 7, cy + 7}}, 3, col)
+}
+
+// cloudPath is a synced folder's place in the cloud, in full: "OneDrive - Joncas.Net › Documents › … › Splice".
+func cloudPath(account, remote string) string {
+	parts := []string{}
+	if account != "" {
+		parts = append(parts, account)
+	}
+	for _, p := range strings.Split(remote, "/") {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, " › ")
+}
+
+// withDirs adds a file's folders (not its name) to its synced folder's place in the cloud.
+func withDirs(dest, p string) string {
+	if dest == "" {
+		return ""
+	}
+	if d := filepath.Dir(p); p != "" && d != "." {
+		return dest + " › " + strings.ReplaceAll(d, "/", " › ")
+	}
+	return dest
+}
+
+// fitPath shortens a "›" path to width by leaving out folders after the first part (the account), so the end, which
+// says the most, stays: "To OneDrive - Joncas.Net › … › Splice › Loops".
+func fitPath(s string, width int, size float64, bold bool) string {
+	if TextWidth(s, size, bold) <= width {
+		return s
+	}
+	parts := strings.Split(s, " › ")
+	for drop := 1; drop < len(parts)-1; drop++ {
+		t := strings.Join(append([]string{parts[0], "…"}, parts[1+drop:]...), " › ")
+		if TextWidth(t, size, bold) <= width {
+			return t
+		}
+	}
+	return Ellipsize(s, width, size, bold)
 }
 
 // dayLabel: Today, Yesterday, or the date.
@@ -1497,6 +1536,7 @@ type eventScreen struct {
 	e        vault.Event
 	label    string
 	provider string
+	dest     string // the synced folder's place in the cloud, in full
 }
 
 func (es *eventScreen) Title() string { return "Details" }
@@ -1532,14 +1572,8 @@ func (es *eventScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 		c.Circle(r.Min.X+48, r.Min.Y+52, 9, cFaint)
 	}
 	c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+28, r.Max.X-220, r.Min.Y+76), what, 30, true, cText)
-	switch {
-	case es.provider == "":
-	case e.Kind == "upload" || e.Kind == "waiting":
-		routeIcons(c, r.Max.X-190, r.Min.Y+52, true, es.provider)
-	case e.Kind == "download":
-		routeIcons(c, r.Max.X-190, r.Min.Y+52, false, es.provider)
-	default:
-		c.brand(es.provider, r.Max.X-60, r.Min.Y+52, 36)
+	if es.provider != "" {
+		c.brand(es.provider, r.Max.X-60, r.Min.Y+52, 40)
 	}
 	x, w := r.Min.X+32, r.Dx()-64
 	msg, tech, _ := strings.Cut(e.Text, " Details: ")
@@ -1569,6 +1603,16 @@ func (es *eventScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snaps
 	}
 	if !e.Time.IsZero() {
 		line("When", e.Time.Format("Mon, Jan 2, 2006, 3:04:05 PM")+" ("+ago(e.Time)+")", 1)
+	}
+	if es.dest != "" {
+		k := "In the cloud"
+		switch e.Kind {
+		case "upload", "waiting":
+			k = "To"
+		case "download":
+			k = "From"
+		}
+		line(k, withDirs(es.dest, e.Path), 3)
 	}
 	if e.Bytes > 0 {
 		line("Size", formatBytes(e.Bytes), 1)
