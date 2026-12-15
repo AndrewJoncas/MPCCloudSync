@@ -1302,26 +1302,13 @@ func (a *activityScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 				wcol = cWarn
 			}
 			rowText(cc, r, filepath.Base(w.Path), why, wcol, "To "+withDirs(wr.dest, w.Path))
-			state, scol := "Waiting", cDim
-			switch {
-			case w.Now && w.Total > 0:
-				state, scol = fmt.Sprintf("Uploading %d%%", w.Done*100/w.Total), cAccent
-			case w.Now:
-				state, scol = "Uploading", cAccent
-			case w.Held:
-				state, scol = "Name held", cWarn
-			case w.Kind == "delete":
-				state = "To delete"
-			case w.Kind == "move":
-				state = "To rename"
-			case w.Kind == "folder":
-				state = "To create"
-			}
-			cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+12, r.Max.X-52, r.Min.Y+48), state, 20, true, scol)
+			// the stats, as for the history: the size, and while it uploads how much is done
 			if w.Size > 0 {
-				cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+48, r.Max.X-52, r.Min.Y+76), formatBytes(w.Size), 18, false, cFaint)
+				cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+12, r.Max.X-52, r.Min.Y+48), formatBytes(w.Size), 20, true, cDim)
 			}
 			if w.Now && w.Total > 0 {
+				cc.TextRight(image.Rect(r.Max.X-230, r.Min.Y+48, r.Max.X-52, r.Min.Y+76),
+					fmt.Sprintf("%d%% · %s", w.Done*100/w.Total, formatBytes(w.Done)), 18, false, cFaint)
 				progressBar(cc, image.Rect(r.Max.X-200, r.Min.Y+84, r.Max.X-52, r.Min.Y+90), float64(w.Done)/float64(w.Total), cAccent)
 			}
 			cc.iconChevron(r.Max.X-28, r.Min.Y+r.Dy()/2, 22, false, cDim)
