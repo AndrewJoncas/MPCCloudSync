@@ -852,11 +852,11 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		text  string
 	}{
 		{vault.KindBackup, "Backup Folder", "Copies one way. Each change on the MPC is copied to the cloud. Nothing is removed from the MPC, and changes made in the cloud don't come back to it."},
-		{vault.KindCloudBacked, "Cloud Sync Folder", fmt.Sprintf("Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for %s are removed from the MPC after they're safely in the cloud, and download when you open them. The folder remains in the same place in the Browser.", daysText(s.FreeUpDays))},
+		{vault.KindCloudBacked, "Cloud Sync Folder", "Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud, and download when you open them. You choose how long on the folder's screen. The folder remains in the same place in the Browser."},
 	}
 	for i, cd := range cards {
 		cd := cd
-		r := image.Rect(28+i*(cw+28), body.Min.Y+28, 28+i*(cw+28)+cw, body.Min.Y+360)
+		r := image.Rect(28+i*(cw+28), body.Min.Y+28, 28+i*(cw+28)+cw, body.Min.Y+396)
 		bg := cPanel
 		if w.mode == cd.kind {
 			c.RoundRect(r.Inset(-4), 22, cAccent)
@@ -867,7 +867,7 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		c.Paragraph(r.Min.X+32, r.Min.Y+140, cw-64, cd.text, 22, false, cDim, 32)
 		u.onTap(r, func() { w.mode = cd.kind })
 	}
-	y := body.Min.Y + 410
+	y := body.Min.Y + 446
 	dest := w.label + " › MPCCloudSync › " + s.DeviceName + " › " + filepath.Base(w.local)
 	destW := u.w - 56
 	if len(s.Accounts) > 1 {
