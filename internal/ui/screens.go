@@ -195,16 +195,23 @@ func kindName(k string) string {
 	return k
 }
 
+// kindIcon is a synced folder's type: one blue folder for all three, told apart by the badge in its corner. Cloud
+// Folder: a cloud (the files are in the cloud and download when opened). Cloud Sync Folder: arrows both ways (it syncs
+// both ways). Backup Folder: an up arrow on green (it copies to the cloud). Drawn on cPanel.
 func kindIcon(c *Canvas, cx, cy int, k string) {
+	c.iconFolder(cx-4, cy-2, 46, cAccent)
+	bx, by := cx+14, cy+12
+	c.Circle(bx, by, 17, cPanel) // a gap between the folder and the badge
 	switch k {
 	case string(vault.KindCloud):
-		c.iconCloud(cx, cy-4, 52, cAccent)
+		c.Circle(bx, by, 14, cWhite)
+		c.iconCloud(bx, by-1, 18, cAccent)
 	case string(vault.KindCloudBacked):
-		c.iconFolder(cx, cy, 46, cAccent)
-		c.iconCloud(cx+14, cy+12, 26, cWhite)
+		c.Circle(bx, by, 14, cWhite)
+		c.iconSyncArrows(bx, by, 16, cAccent)
 	default:
-		c.iconFolder(cx, cy, 46, cDim)
-		c.iconArrowUp(cx+16, cy+12, 20, cGood)
+		c.Circle(bx, by, 14, cGood)
+		c.iconArrowUp(bx, by, 16, cWhite)
 	}
 }
 

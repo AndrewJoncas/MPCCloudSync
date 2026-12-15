@@ -461,6 +461,15 @@ func (c *Canvas) iconArrowDown(cx, cy, s int, col color.Color) {
 	c.Stroke([]image.Point{{cx - d/2, cy + d/2}, {cx, cy + d}, {cx + d/2, cy + d/2}}, 3, col)
 }
 
+// iconSyncArrows: an up arrow and a down arrow side by side (both ways).
+func (c *Canvas) iconSyncArrows(cx, cy, s int, col color.Color) {
+	d, g := s/2, s/4
+	c.Stroke([]image.Point{{cx - g, cy + d}, {cx - g, cy - d}}, 2.5, col)
+	c.Stroke([]image.Point{{cx - g - 4, cy - d + 4}, {cx - g, cy - d}, {cx - g + 4, cy - d + 4}}, 2.5, col)
+	c.Stroke([]image.Point{{cx + g, cy - d}, {cx + g, cy + d}}, 2.5, col)
+	c.Stroke([]image.Point{{cx + g - 4, cy + d - 4}, {cx + g, cy + d}, {cx + g + 4, cy + d - 4}}, 2.5, col)
+}
+
 // iconCross: an X.
 func (c *Canvas) iconCross(cx, cy, s int, col color.Color) {
 	d := s / 2

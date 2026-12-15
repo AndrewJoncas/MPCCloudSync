@@ -120,7 +120,7 @@ func (h *homeScreen) Help() []helpTopic {
 		{"Accounts", "Your OneDrive and Google Drive accounts. Tap an account to see its storage, sign in again or sign out. Add account signs in to another account with a QR code."},
 		{"+ Cloud Folder", "Adds a OneDrive folder to the MPC's Browser. Every file is listed right away and downloads the first time you open it. Changes you make on the MPC sync back to OneDrive."},
 		{"+ MPC folder", "Syncs a folder on an SD card or USB drive to OneDrive or Google Drive, as a Backup Folder or a Cloud Sync Folder."},
-		{"Synced folders", "Each folder shows its cloud and account, its status, and a bar: how many files are on the MPC (Cloud Sync Folder), backed up (Backup Folder) or downloaded (Cloud Folder). Tap a status such as 2 changes waiting to see those changes. When there are more accounts or folders than fit, each list scrolls on its own."},
+		{"Synced folders", "The badge on each folder's icon shows its type: a cloud for a Cloud Folder, arrows both ways for a Cloud Sync Folder, and a green up arrow for a Backup Folder. Each folder shows its cloud and account, its status, and a bar: how many files are on the MPC (Cloud Sync Folder), backed up (Backup Folder) or downloaded (Cloud Folder). Tap a status such as 2 changes waiting to see those changes. When there are more accounts or folders than fit, each list scrolls on its own."},
 	}
 	t = append(t, helpStatuses...)
 	return append(t,
