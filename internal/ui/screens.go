@@ -68,14 +68,14 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	sectionLabel(c, rx, y, "Synced folders")
 	b1 := image.Rect(rx+rw-470, body.Min.Y+8, rx+rw-240, body.Min.Y+64)
 	b2 := image.Rect(rx+rw-226, body.Min.Y+8, rx+rw, body.Min.Y+64)
-	u.button(c, b1, "+ Cloud Folder", false, func() { u.startAddCloud(s) })
+	u.button(c, b1, "+ OneDrive folder", false, func() { u.startAddCloud(s) })
 	u.button(c, b2, "+ MPC folder", false, func() { u.startAddMPC(s) })
 	view := image.Rect(rx, body.Min.Y+80, rx+rw, body.Max.Y-24)
 	if len(s.Roots) == 0 {
 		r := image.Rect(rx, view.Min.Y, rx+rw, view.Min.Y+300)
 		c.RoundRect(r, 16, cPanel)
 		yy := c.Paragraph(r.Min.X+32, r.Min.Y+56, rw-64, "Nothing synced yet.", 28, true, cText, 40)
-		yy = c.Paragraph(r.Min.X+32, yy+8, rw-64, "+ Cloud Folder adds a OneDrive folder to the MPC's Browser. Files download the first time you open them.", 22, false, cDim, 32)
+		yy = c.Paragraph(r.Min.X+32, yy+8, rw-64, "+ OneDrive folder adds a folder that's already in OneDrive to the MPC's Browser, as a Cloud Sync Folder. Files download the first time you open them.", 22, false, cDim, 32)
 		c.Paragraph(r.Min.X+32, yy+12, rw-64, "+ MPC folder syncs a folder on your MPC, such as Projects or Samples, to the cloud. It can also free up space by keeping files you haven't opened in the cloud only.", 22, false, cDim, 32)
 		return
 	}
@@ -127,8 +127,8 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 	})
 }
 
-// folderStats is a folder card's bar and its words: how many files are on the MPC (Cloud Sync Folder), backed up
-// (Backup Folder) or downloaded (Cloud Folder).
+// folderStats is a folder card's bar and its words: how many files are on the MPC (Cloud Sync Folder) or backed up
+// (Backup Folder).
 func folderStats(rv app.RootView) (float64, string) {
 	st := rv.Status
 	if st.Files == 0 {
@@ -144,11 +144,8 @@ func folderStats(rv app.RootView) (float64, string) {
 		}
 		return float64(n) / float64(st.Files), commas(n) + " of " + plural(st.Files, "file", "files") + " " + what
 	}
-	switch rv.Kind {
-	case string(vault.KindBackup):
+	if rv.Kind == string(vault.KindBackup) {
 		return of(st.Files-st.Pending-st.Problems, "backed up")
-	case string(vault.KindCloud):
-		return of(st.LocalFiles, "downloaded")
 	}
 	return of(st.LocalFiles, "on the MPC")
 }
@@ -186,7 +183,7 @@ func (h *homeScreen) welcome(u *UI, c *Canvas, body image.Rectangle, s *app.Snap
 func kindName(k string) string {
 	switch k {
 	case string(vault.KindCloud):
-		return "Cloud Folder"
+		return "Cloud Sync Folder"
 	case string(vault.KindCloudBacked):
 		return "Cloud Sync Folder"
 	case string(vault.KindBackup):
@@ -195,18 +192,15 @@ func kindName(k string) string {
 	return k
 }
 
-// kindIcon is a synced folder's type: one blue folder for all three, told apart by the badge in its corner. Cloud
-// Folder: a cloud (the files are in the cloud and download when opened). Cloud Sync Folder: arrows both ways (it syncs
-// both ways). Backup Folder: an up arrow on green (it copies to the cloud). Drawn on cPanel.
+// kindIcon is a synced folder's type: a blue folder with a badge in its corner. Cloud Sync Folder (from the MPC or
+// from OneDrive): arrows both ways, as it syncs both ways. Backup Folder: an up arrow on green, as it copies one way to
+// the cloud. Drawn on cPanel.
 func kindIcon(c *Canvas, cx, cy int, k string) {
 	c.iconFolder(cx-4, cy-2, 46, cAccent)
 	bx, by := cx+14, cy+12
 	c.Circle(bx, by, 17, cPanel) // a gap between the folder and the badge
 	switch k {
-	case string(vault.KindCloud):
-		c.Circle(bx, by, 14, cWhite)
-		c.iconCloud(bx, by-1, 18, cAccent)
-	case string(vault.KindCloudBacked):
+	case string(vault.KindCloud), string(vault.KindCloudBacked):
 		c.Circle(bx, by, 14, cWhite)
 		c.iconSyncArrows(bx, by, 16, cAccent)
 	default:
@@ -319,7 +313,7 @@ func (u *UI) startAddCloud(s *app.Snapshot) {
 	}
 	if len(od) == 0 {
 		if len(s.Accounts) > 0 {
-			u.Info("Cloud Folders need OneDrive", "Google Drive lets Cloud Sync see only the files Cloud Sync creates, so it can't show folders that are already in your Drive. With Google Drive, use + MPC folder to sync your MPC folders. To add a Cloud Folder, add a OneDrive account.")
+			u.Info("+ OneDrive folder needs OneDrive", "Google Drive lets Cloud Sync see only the files Cloud Sync creates, so it can't show folders that are already in your Drive. With Google Drive, use + MPC folder to sync your MPC folders. To add a folder that's already in the cloud, add a OneDrive account.")
 			return
 		}
 		u.Push(&signInScreen{provider: "onedrive"})
@@ -356,7 +350,7 @@ func (p *providerScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 	c.brand("onedrive", r1.Min.X+w/2, r1.Min.Y+96, 130)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+170, r1.Max.X, r1.Min.Y+220), "OneDrive", 36, true, cText)
 	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+222, r1.Max.X, r1.Min.Y+260), "Personal, work or school", 22, false, cDim)
-	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+256, r1.Max.X, r1.Min.Y+290), "Cloud Folders and MPC folders", 20, false, cFaint)
+	c.TextCenter(image.Rect(r1.Min.X, r1.Min.Y+256, r1.Max.X, r1.Min.Y+290), "OneDrive folders and MPC folders", 20, false, cFaint)
 	u.onTap(r1, func() { u.Pop(); u.Push(&signInScreen{provider: "onedrive"}) })
 	c.RoundRect(r2, 20, cPanel)
 	c.brand("gdrive", r2.Min.X+w/2, r2.Min.Y+96, 110)
@@ -599,7 +593,7 @@ type driveScreen struct {
 func (d *driveScreen) Title() string { return "Choose a drive for cloud files" }
 
 func (d *driveScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapshot) {
-	y := c.Paragraph(28, body.Min.Y+50, u.w-56, "Cloud Sync keeps files you open from the cloud on this drive, and a folder named Cloud appears on it in the Browser. Only SD cards and USB drives are supported, not the MPC's internal drive. You can change this later only if you have no Cloud Folders.", 24, false, cDim, 34)
+	y := c.Paragraph(28, body.Min.Y+50, u.w-56, "Cloud Sync keeps files you open from the cloud on this drive, and a folder named Cloud appears on it in the Browser. Only SD cards and USB drives are supported, not the MPC's internal drive. You can change this later only if you have no folders added with + OneDrive folder.", 24, false, cDim, 34)
 	y += 20
 	drives := u.App.Drives()
 	if len(drives) == 0 {
@@ -857,8 +851,8 @@ func (w *workModeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Sna
 		title string
 		text  string
 	}{
-		{vault.KindBackup, "Backup Folder", "The folder remains as it is on the MPC. Each change is copied to the cloud. Nothing is removed from the MPC."},
-		{vault.KindCloudBacked, "Cloud Sync Folder", fmt.Sprintf("Files you haven't opened for %s are removed from the MPC after they're safely in the cloud. They download when you open them. The folder remains in the same place in the Browser.", daysText(s.FreeUpDays))},
+		{vault.KindBackup, "Backup Folder", "Copies one way. Each change on the MPC is copied to the cloud. Nothing is removed from the MPC, and changes made in the cloud don't come back to it."},
+		{vault.KindCloudBacked, "Cloud Sync Folder", fmt.Sprintf("Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for %s are removed from the MPC after they're safely in the cloud, and download when you open them. The folder remains in the same place in the Browser.", daysText(s.FreeUpDays))},
 	}
 	for i, cd := range cards {
 		cd := cd

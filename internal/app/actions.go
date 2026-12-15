@@ -294,7 +294,7 @@ func (a *App) SetStorageDrive(p string) error {
 	defer a.mu.Unlock()
 	for _, s := range a.cfg.Roots {
 		if s.Kind == vault.KindCloud {
-			return errors.New("Remove your Cloud Folders first. Their files are on the current drive.")
+			return errors.New("Stop syncing the folders you added with + OneDrive folder first. Their files are on the current drive.")
 		}
 	}
 	a.cfg.StorageDrive = p

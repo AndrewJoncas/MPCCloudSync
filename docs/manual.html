@@ -6,7 +6,7 @@
 <main>
 <h1>User manual</h1>
 <p class="lead">This manual describes each Cloud Sync screen. On the MPC, tap <b>?</b> in the top-right corner of any screen for the same help.</p>
-<p><a href="#home">Home screen</a> · <a href="#accounts">Accounts</a> · <a href="#cloud-folders">Cloud Folders</a> · <a href="#mpc-folders">MPC folders</a> · <a href="#folder">Folder screen</a> · <a href="#cant-sync">Files that can't sync</a> · <a href="#settings">Settings</a> · <a href="#conflicts">Conflicts</a> · <a href="#trouble">Troubleshooting</a></p>
+<p><a href="#home">Home screen</a> · <a href="#accounts">Accounts</a> · <a href="#folder-types">Folder types</a> · <a href="#mpc-folders">MPC folders</a> · <a href="#onedrive-folders">OneDrive folders</a> · <a href="#folder">Folder screen</a> · <a href="#cant-sync">Files that can't sync</a> · <a href="#settings">Settings</a> · <a href="#conflicts">Conflicts</a> · <a href="#trouble">Troubleshooting</a></p>
 
 <h2 id="home">Home screen</h2>
 <p>To open Cloud Sync, press <b>Menu</b> and tap <b>Cloud Sync</b>.</p>
@@ -42,18 +42,27 @@
 <p>Signing out removes the account's folders from the MPC's Browser. For each Cloud Sync Folder, you choose whether to leave cloud-only files in the cloud or download them first. Nothing is deleted from the cloud.</p>
 <div class="note"><b>Work and school accounts</b> Some organizations allow only apps their IT department has approved. If Microsoft says you need an administrator's approval, ask your IT department or use a personal account.</div>
 
-<h2 id="cloud-folders">Cloud Folders (<img class="brand" src="assets/onedrive.png" alt="">OneDrive)</h2>
-<p><b>+ Cloud Folder</b> adds a OneDrive folder to the MPC's Browser, in <i>your drive › Cloud › OneDrive</i>. Every file is listed right away with its name and size, and downloads the first time you open it. A large sample library uses no space until you open its files. Changes you make on the MPC sync back to OneDrive.</p>
-<p>Cloud Folders aren't available with Google Drive. For the reason, see <a href="index.html">OneDrive and Google Drive</a>.</p>
-
-<h2 id="mpc-folders">MPC folders: Backup Folders and Cloud Sync Folders</h2>
-<p><b>+ MPC folder</b> syncs a folder on an SD card or USB drive, such as Projects or Samples, to OneDrive or Google Drive. If you have more than one account, Cloud Sync first asks which account to use. Choose the folder, then choose how it syncs:</p>
-<img class="shot" src="assets/shots/mode.png" alt="Choosing Backup Folder or Cloud Sync Folder">
+<h2 id="folder-types">Folder types</h2>
+<p>There are two folder types:</p>
 <ul>
-  <li><b>Backup Folder</b> Nothing on the MPC changes. Each change in the folder is copied to the cloud.</li>
-  <li><b>Cloud Sync Folder</b> The folder remains in the same place in the Browser. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud. They remain in the Browser and download when you open them.</li>
+  <li><b>Cloud Sync Folder</b> Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud. They remain in the Browser and download when you open them.</li>
+  <li><b>Backup Folder</b> Copies one way. Each change on the MPC is copied to the cloud. Nothing on the MPC is removed, and changes made in the cloud don't come back to it.</li>
 </ul>
+<p>Where you start decides the button:</p>
+<table>
+  <tr><th>Your files are</th><th>Use</th><th>Result</th></tr>
+  <tr><td>On the MPC, such as Projects or Samples</td><td><b>+ MPC folder</b></td><td>A Cloud Sync Folder or a Backup Folder, your choice. The folder remains in the same place in the Browser, so projects still find their samples.</td></tr>
+  <tr><td>Already in OneDrive, such as a sample library uploaded from your computer</td><td><b>+ OneDrive folder</b></td><td>A Cloud Sync Folder in the Browser. It uses no space on the MPC until you open its files.</td></tr>
+</table>
+
+<h2 id="mpc-folders">MPC folders</h2>
+<p><b>+ MPC folder</b> syncs a folder on an SD card or USB drive, such as Projects or Samples, to OneDrive or Google Drive. If you have more than one account, Cloud Sync first asks which account to use. Choose the folder, then choose <b>Cloud Sync Folder</b> or <b>Backup Folder</b>.</p>
+<img class="shot" src="assets/shots/mode.png" alt="Choosing Backup Folder or Cloud Sync Folder">
 <p>In the cloud, each folder is in <i>MPCCloudSync › this MPC's name › the folder's name</i>, so files from different MPCs never mix. In OneDrive, that's inside your <i>Documents</i> folder, so on a Windows PC it appears in Documents. Folders on the MPC's internal drive aren't supported.</p>
+
+<h2 id="onedrive-folders">OneDrive folders (<img class="brand" src="assets/onedrive.png" alt="">OneDrive)</h2>
+<p><b>+ OneDrive folder</b> adds a folder that's already in OneDrive to the MPC's Browser as a Cloud Sync Folder, in <i>your drive › Cloud › OneDrive</i>. Every file is listed right away with its name and size, and downloads the first time you open it. A large sample library uses no space until you open its files. Changes sync both ways.</p>
+<p>This isn't available with Google Drive. For the reason, see <a href="index.html">OneDrive and Google Drive</a>.</p>
 
 <h2 id="folder">Folder screen</h2>
 <p>To open a folder's screen, tap the folder on the home screen.</p>
@@ -83,8 +92,8 @@
 <h2 id="settings">Settings</h2>
 <img class="shot" src="assets/shots/settings.png" alt="Settings">
 <ul>
-  <li><b>Drive for cloud files</b> The drive that keeps files you open from the cloud. A folder named Cloud appears on it in the Browser. You can change the drive only if you have no Cloud Folders.</li>
-  <li><b>Free up after</b> The default for Cloud Sync Folders and Cloud Folders, which is 365 days on a new installation. Tap the number to enter any number of days. Each folder can have its own setting.</li>
+  <li><b>Drive for cloud files</b> The drive that keeps files you open from the cloud. A folder named Cloud appears on it in the Browser. You can change the drive only if you have no folders added with <b>+ OneDrive folder</b>.</li>
+  <li><b>Free up after</b> The default for Cloud Sync Folders, which is 365 days on a new installation. Tap the number to enter any number of days. Each folder can have its own setting.</li>
   <li><b>Check for updates</b> On by default. Once a day, Cloud Sync checks this website for a newer version. When one is available, Cloud Sync tells you once after the MPC starts, and in <b>Settings</b>. The check also adds your MPC to an anonymous install count: a random number, the version and the chip type. For details, see the <a href="privacy.html">privacy policy</a>. Nothing about you or your files is sent. Turning this off stops both.</li>
   <li><b>Update now</b> Downloads the new version, checks it against its SHA-256 checksum and asks before it installs anything. Cloud Sync then restarts. The MPC also restarts if the update changes the <b>Menu</b> tile, and Cloud Sync tells you first. <b>Check now</b> looks for a new version right away. You can also update with the <a href="setup.html">install command</a>.</li>
   <li><b>Recent activity</b> The latest downloads, uploads, conflicts and problems in every folder, with the same filters as Sync history. Tap an entry to see all of it. The history keeps the latest 2,000 entries, and it remains after Cloud Sync restarts or updates.</li>

@@ -100,7 +100,7 @@ const (
 	helpUpdateNow = "Downloads the new version, checks it against its SHA-256 checksum and asks before it installs " +
 		"anything. Check now looks for a new version right away."
 	helpDrive = "The drive that keeps files you open from the cloud. A folder named Cloud appears on it in the Browser. " +
-		"Only SD cards and USB drives are supported. You can change the drive only if you have no Cloud Folders."
+		"Only SD cards and USB drives are supported. You can change the drive only if you have no folders added with + OneDrive folder."
 	helpMirror = "Off by default, so deleting a file on the MPC leaves its copy in the cloud. When it's on, deleting a " +
 		"file on the MPC deletes it in the cloud too, and the cloud keeps it in its recycle bin for a while."
 )
@@ -118,9 +118,9 @@ var helpStatuses = []helpTopic{
 func (h *homeScreen) Help() []helpTopic {
 	t := []helpTopic{
 		{"Accounts", "Your OneDrive and Google Drive accounts. Tap an account to see its storage, sign in again or sign out. Add account signs in to another account with a QR code."},
-		{"+ Cloud Folder", "Adds a OneDrive folder to the MPC's Browser. Every file is listed right away and downloads the first time you open it. Changes you make on the MPC sync back to OneDrive."},
-		{"+ MPC folder", "Syncs a folder on an SD card or USB drive to OneDrive or Google Drive, as a Backup Folder or a Cloud Sync Folder."},
-		{"Synced folders", "The badge on each folder's icon shows its type: a cloud for a Cloud Folder, arrows both ways for a Cloud Sync Folder, and a green up arrow for a Backup Folder. Each folder shows its cloud and account, its status, and a bar: how many files are on the MPC (Cloud Sync Folder), backed up (Backup Folder) or downloaded (Cloud Folder). Tap a status such as 2 changes waiting to see those changes. When there are more accounts or folders than fit, each list scrolls on its own."},
+		{"+ OneDrive folder", "Adds a folder that's already in OneDrive to the MPC's Browser, as a Cloud Sync Folder. Every file is listed right away and downloads the first time you open it. Changes sync both ways."},
+		{"+ MPC folder", "Syncs a folder on an SD card or USB drive to OneDrive or Google Drive, as a Cloud Sync Folder (both ways) or a Backup Folder (one way)."},
+		{"Synced folders", "The badge on each folder's icon shows its type: arrows both ways for a Cloud Sync Folder, and a green up arrow for a Backup Folder. Each folder shows its cloud and account, its status, and a bar: how many files are on the MPC (Cloud Sync Folder) or backed up (Backup Folder). Tap a status such as 2 changes waiting to see those changes. When there are more accounts or folders than fit, each list scrolls on its own."},
 	}
 	t = append(t, helpStatuses...)
 	return append(t,
@@ -130,14 +130,14 @@ func (h *homeScreen) Help() []helpTopic {
 
 func (p *providerScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"OneDrive", "Personal, work and school Microsoft accounts. Supports Cloud Folders and MPC folders."},
+		{"OneDrive", "Personal, work and school Microsoft accounts. Supports + OneDrive folder and + MPC folder."},
 		{"Google Drive", "Any Google account. Supports MPC folders only, because Google Drive lets Cloud Sync see only the files Cloud Sync creates."},
 	}
 }
 
 func (si *signInScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Signing in", "Scan the QR code with your phone, or open the address on any computer. Enter the code, sign in and approve access. The MPC never sees your password and stays signed in until you sign out."},
+		{"Signing in", "Scan the QR code with your phone, or open the address on any computer. Enter the code, sign in and approve access. The MPC never sees your password and remains signed in until you sign out."},
 		{"Work or school accounts", "Some organizations allow only apps an administrator has approved. If Microsoft says you need approval, ask your IT department or use a personal account."},
 		{"Expired code", "A code lasts about 15 minutes. To get a new one, go back and start again."},
 	}
@@ -172,8 +172,8 @@ func (l *localBrowseScreen) Help() []helpTopic {
 
 func (w *workModeScreen) Help() []helpTopic {
 	return []helpTopic{
-		{"Backup Folder", "Nothing on the MPC changes. Each change in the folder is copied to the cloud."},
-		{"Cloud Sync Folder", "The folder remains in the same place in the Browser. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud, and download when you open them."},
+		{"Cloud Sync Folder", "Syncs both ways. Changes on the MPC go to the cloud, and changes in the cloud come to the MPC. Files you haven't opened for a while are removed from the MPC after they're safely in the cloud, and download when you open them. The folder remains in the same place in the Browser."},
+		{"Backup Folder", "Copies one way. Each change on the MPC is copied to the cloud. Nothing on the MPC is removed, and changes made in the cloud don't come back to it."},
 		{"Where it's stored", "In the cloud, the folder is in MPCCloudSync › this MPC's name › the folder's name. In OneDrive, that's inside Documents. Each MPC has its own folder, so files from different MPCs never mix."},
 	}
 }
@@ -188,7 +188,7 @@ func (f *folderScreen) Help() []helpTopic {
 		{"Free up after", helpFreeUp + " Default uses the setting in Settings."},
 		{"Free up space now", "Removes every file that's safely in the cloud from the MPC right away."},
 		{"Delete from the cloud too", helpMirror},
-		{"Stop syncing", "Removes a Cloud Folder from the Browser, or stops copying a Backup Folder. Nothing is deleted from the cloud. For a Cloud Sync Folder, you choose whether to leave cloud-only files in the cloud or download them first."},
+		{"Stop syncing", "Nothing is deleted from the cloud. A Backup Folder stops copying. A folder added with + OneDrive folder is removed from the Browser, and its files remain in OneDrive. For a Cloud Sync Folder made from an MPC folder, you choose whether to leave cloud-only files in the cloud or download them first."},
 	}
 }
 

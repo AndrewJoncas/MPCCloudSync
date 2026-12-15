@@ -14,9 +14,8 @@ wget -qO- mpccloudsync.joncas.me/i | sh
 
 ## Features
 
-- **Cloud Folders (OneDrive)** Choose OneDrive folders, and they appear in the MPC's Browser, in *SD card or USB drive › Cloud › OneDrive*. Every file is listed, and a file downloads only when the MPC opens it.
-- **Backup Folders (OneDrive or Google Drive)** The folder remains as it is on the MPC, and each change is copied to the cloud.
-- **Cloud Sync Folders (OneDrive or Google Drive)** The folder remains in the same place, and files not opened for a set number of days, 365 by default, are removed from the MPC after they're safely in the cloud. They download when opened.
+- **Cloud Sync Folders (OneDrive or Google Drive)** Sync both ways. The folder remains in the same place, and files not opened for a set number of days, 365 by default, are removed from the MPC after they're safely in the cloud. They download when opened. Start from an MPC folder with **+ MPC folder**, or, with OneDrive, from a folder that's already in the cloud with **+ OneDrive folder**. It appears in *SD card or USB drive › Cloud › OneDrive*.
+- **Backup Folders (OneDrive or Google Drive)** Copy one way. The folder remains as it is on the MPC, and each change is copied to the cloud.
 - **QR code sign-in** You never type on the MPC. Personal, work and school Microsoft accounts and any Google account are supported, several at a time.
 - **Conflicts keep both versions** The MPC's version is saved as `name (MPC conflict <date>).ext`.
 - **Files that can't sync** A file the cloud refuses, such as a name OneDrive doesn't allow, is never renamed. It's listed with the reason, and you can stop syncing it so it remains on the MPC only.
@@ -105,7 +104,7 @@ All tests run offline. They cover:
 
 ## Tested on hardware
 
-- **MPC One, first generation, MPC OS 3.10.1** Installation, the Cloud Sync tile in **Menu**, QR code sign-in to OneDrive and Google Drive, Cloud Folders, and MPC folders on OneDrive.
+- **MPC One, first generation, MPC OS 3.10.1** Installation, the Cloud Sync tile in **Menu**, QR code sign-in to OneDrive and Google Drive, OneDrive folders, and MPC folders on OneDrive.
 - **Not yet tested on a device** Second-generation MPCs such as the Live III, the Force, and MPC folders on Google Drive. They pass the same tests in emulation.
 
 ## Limits
