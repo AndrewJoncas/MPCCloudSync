@@ -16,7 +16,8 @@ import (
 // ---------------------------------------------------------------- home
 
 type homeScreen struct {
-	folders listState
+	folders  listState
+	accounts listState
 }
 
 func (h *homeScreen) Title() string { return "Cloud Sync" }
@@ -26,41 +27,41 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 		h.welcome(u, c, body, s)
 		return
 	}
-	// accounts, left
+	// accounts, left: their own list, which scrolls by itself when there are more than fit; Add account remains below it
 	lx, lw := 28, 400
 	y := body.Min.Y + 34
 	sectionLabel(c, lx, y, "Accounts")
 	y += 18
-	for _, a := range s.Accounts {
-		a := a
-		r := image.Rect(lx, y, lx+lw, y+132)
-		c.RoundRect(r, 16, cPanel)
-		if !c.brand(a.Provider, r.Min.X+44, r.Min.Y+46, 50) {
-			c.iconCloud(r.Min.X+44, r.Min.Y+46, 44, cAccent)
+	const accH, accGap = 132, 14
+	need := len(s.Accounts)*(accH+accGap) - accGap
+	room := body.Max.Y - 24 - 72 - accGap - y
+	aview := image.Rect(lx, y, lx+lw, y+min(need, room))
+	u.list(c, aview, &h.accounts, len(s.Accounts), accH, accGap, func(cc *Canvas, i int, r image.Rectangle) {
+		a := s.Accounts[i]
+		cc.RoundRect(r, 16, cPanel)
+		if !cc.brand(a.Provider, r.Min.X+44, r.Min.Y+46, 50) {
+			cc.iconCloud(r.Min.X+44, r.Min.Y+46, 44, cAccent)
 		}
-		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+14, r.Max.X-16, r.Min.Y+50), a.Label, 26, true, cText)
-		c.TextIn(image.Rect(r.Min.X+84, r.Min.Y+48, r.Max.X-16, r.Min.Y+76), a.Email, 20, false, cDim)
+		cc.TextIn(image.Rect(r.Min.X+84, r.Min.Y+14, r.Max.X-16, r.Min.Y+50), a.Label, 26, true, cText)
+		cc.TextIn(image.Rect(r.Min.X+84, r.Min.Y+48, r.Max.X-16, r.Min.Y+76), a.Email, 20, false, cDim)
 		st, col := accountState(a)
-		c.Circle(r.Min.X+92, r.Min.Y+98, 6, col)
-		c.TextIn(image.Rect(r.Min.X+106, r.Min.Y+84, r.Max.X-150, r.Min.Y+112), st, 20, true, cDim)
+		cc.Circle(r.Min.X+92, r.Min.Y+98, 6, col)
+		cc.TextIn(image.Rect(r.Min.X+106, r.Min.Y+84, r.Max.X-150, r.Min.Y+112), st, 20, true, cDim)
 		if a.Total > 0 {
 			bar := image.Rect(r.Max.X-140, r.Min.Y+94, r.Max.X-20, r.Min.Y+104)
-			progressBar(c, bar, float64(a.Used)/float64(a.Total), cDim)
-			c.TextRight(image.Rect(r.Max.X-200, r.Min.Y+104, r.Max.X-20, r.Min.Y+128), formatBytes(a.Used)+" of "+formatBytes(a.Total), 16, false, cFaint)
+			progressBar(cc, bar, float64(a.Used)/float64(a.Total), cDim)
+			cc.TextRight(image.Rect(r.Max.X-200, r.Min.Y+104, r.Max.X-20, r.Min.Y+128), formatBytes(a.Used)+" of "+formatBytes(a.Total), 16, false, cFaint)
 		}
-		u.onTap(r, func() { u.Push(&accountScreen{id: a.ID}) })
-		y += 146
-		if y > body.Max.Y-200 {
-			break
-		}
-	}
-	add := image.Rect(lx, y, lx+lw, y+72)
+		id := a.ID
+		u.onTap(r, func() { u.Push(&accountScreen{id: id}) })
+	})
+	add := image.Rect(lx, aview.Max.Y+accGap, lx+lw, aview.Max.Y+accGap+72)
 	c.RoundRect(add, 16, cPanel)
 	c.iconPlus(add.Min.X+44, add.Min.Y+36, 26, cAccent)
 	c.TextIn(image.Rect(add.Min.X+84, add.Min.Y, add.Max.X, add.Max.Y), "Add account", 26, true, cText)
 	u.onTap(add, func() { u.Push(&providerScreen{}) })
 
-	// folders, right
+	// folders, right: their own list, laid out like the accounts
 	rx := lx + lw + 28
 	rw := u.w - rx - 40
 	y = body.Min.Y + 34
@@ -78,27 +79,43 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 		c.Paragraph(r.Min.X+32, yy+12, rw-64, "+ MPC folder syncs a folder on your MPC, such as Projects or Samples, to the cloud. It can also free up space by keeping files you haven't opened in the cloud only.", 22, false, cDim, 32)
 		return
 	}
-	u.list(c, view, &h.folders, len(s.Roots), 112, 12, func(cc *Canvas, i int, r image.Rectangle) {
+	provs := map[string]string{}
+	for _, a := range s.Accounts {
+		provs[a.ID] = a.Provider
+	}
+	u.list(c, view, &h.folders, len(s.Roots), accH, accGap, func(cc *Canvas, i int, r image.Rectangle) {
 		rv := s.Roots[i]
 		cc.RoundRect(r, 16, cPanel)
-		kindIcon(cc, r.Min.X+48, r.Min.Y+56, rv.Kind)
-		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+14, r.Max.X-300, r.Min.Y+52), rv.Label, 28, true, cText)
-		sub := kindName(rv.Kind) + " · " + rv.AccountLabel
-		if rv.Where != "" {
-			sub += " · " + rv.Where
+		kindIcon(cc, r.Min.X+48, r.Min.Y+46, rv.Kind)
+		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+14, r.Max.X-60, r.Min.Y+50), rv.Label, 26, true, cText)
+		// the cloud and account, and what kind of folder
+		x := r.Min.X + 92
+		if cc.brand(provs[rv.Account], x+12, r.Min.Y+62, 22) {
+			x += 32
 		}
-		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+54, r.Max.X-300, r.Min.Y+84), sub, 20, false, cDim)
-		line3 := sizesText(rv)
-		cc.TextIn(image.Rect(r.Min.X+92, r.Min.Y+80, r.Max.X-300, r.Min.Y+106), line3, 18, false, cFaint)
+		cc.TextIn(image.Rect(x, r.Min.Y+48, r.Max.X-60, r.Min.Y+76), rv.AccountLabel+" · "+kindName(rv.Kind), 20, false, cDim)
+		// the status, as on the accounts
 		st, col := rootState(rv)
-		cc.TextRight(image.Rect(r.Max.X-300, r.Min.Y, r.Max.X-56, r.Max.Y), st, 22, true, col)
-		cc.iconChevron(r.Max.X-30, r.Min.Y+56, 28, false, cDim)
+		cc.Circle(r.Min.X+100, r.Min.Y+98, 6, col)
+		sw := min(TextWidth(st, 20, true), r.Dx()-114-370)
+		cc.TextIn(image.Rect(r.Min.X+114, r.Min.Y+84, r.Min.X+114+sw+4, r.Min.Y+112), st, 20, true, cDim)
+		open := statusOpens(rv)
+		if open != "" {
+			cc.iconChevron(r.Min.X+114+sw+16, r.Min.Y+98, 16, false, cDim)
+		}
+		// how much is where, as a bar with words
+		frac, words := folderStats(rv)
+		if words != "" {
+			bar := image.Rect(r.Max.X-260, r.Min.Y+94, r.Max.X-60, r.Min.Y+104)
+			progressBar(cc, bar, frac, cDim)
+			cc.TextRight(image.Rect(r.Max.X-360, r.Min.Y+104, r.Max.X-60, r.Min.Y+128), words, 16, false, cFaint)
+		}
+		cc.iconChevron(r.Max.X-30, r.Min.Y+r.Dy()/2, 28, false, cDim)
 		id, label := rv.ID, rv.Label
 		u.onTap(r, func() { u.Push(&folderScreen{id: id}) })
 		// the status opens what it's about: what's waiting, or the files that can't sync
-		if open := statusOpens(rv); open != "" {
-			tw := TextWidth(st, 22, true)
-			hr := image.Rect(r.Max.X-56-tw-16, r.Min.Y, r.Max.X-56+8, r.Max.Y)
+		if open != "" {
+			hr := image.Rect(r.Min.X+84, r.Min.Y+80, r.Min.X+114+sw+36, r.Max.Y)
 			u.onTap(hr.Add(image.Pt(cc.DX, cc.DY)), func() {
 				if open == "problems" {
 					u.Push(&problemsScreen{id: id})
@@ -108,6 +125,32 @@ func (h *homeScreen) Draw(u *UI, c *Canvas, body image.Rectangle, s *app.Snapsho
 			})
 		}
 	})
+}
+
+// folderStats is a folder card's bar and its words: how many files are on the MPC (Cloud Sync Folder), backed up
+// (Backup Folder) or downloaded (Cloud Folder).
+func folderStats(rv app.RootView) (float64, string) {
+	st := rv.Status
+	if st.Files == 0 {
+		return 0, "No files yet"
+	}
+	of := func(n int, what string) (float64, string) {
+		n = max(0, min(n, st.Files))
+		switch {
+		case n == st.Files && n == 1:
+			return 1, "1 file " + what
+		case n == st.Files:
+			return 1, "All " + plural(st.Files, "file", "files") + " " + what
+		}
+		return float64(n) / float64(st.Files), commas(n) + " of " + plural(st.Files, "file", "files") + " " + what
+	}
+	switch rv.Kind {
+	case string(vault.KindBackup):
+		return of(st.Files-st.Pending-st.Problems, "backed up")
+	case string(vault.KindCloud):
+		return of(st.LocalFiles, "downloaded")
+	}
+	return of(st.LocalFiles, "on the MPC")
 }
 
 // statusOpens: what tapping a folder's status shows. "waiting" (its waiting changes), "problems" (its files that
@@ -163,18 +206,6 @@ func kindIcon(c *Canvas, cx, cy int, k string) {
 		c.iconFolder(cx, cy, 46, cDim)
 		c.iconArrowUp(cx+16, cy+12, 20, cGood)
 	}
-}
-
-func sizesText(rv app.RootView) string {
-	st := rv.Status
-	switch rv.Kind {
-	case string(vault.KindBackup):
-		return fmt.Sprintf("%s in %s", plural(st.Files, "file", "files"), formatBytes(st.AllBytes))
-	}
-	if st.Files == 0 {
-		return "Empty"
-	}
-	return fmt.Sprintf("%s · %s on the MPC · %s cloud only", plural(st.Files, "file", "files"), formatBytes(st.LocalBytes), itoa(st.CloudOnly))
 }
 
 func accountState(a app.AccountView) (string, color.Color) {

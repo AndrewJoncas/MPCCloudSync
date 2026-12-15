@@ -19,7 +19,7 @@ func historySnapshot() app.Snapshot {
 	}
 	roots := []app.RootView{
 		{ID: "p", Kind: string(vault.KindCloudBacked), Label: "Projects", Account: "od", AccountLabel: "OneDrive - Joncas.Net", RemotePath: "/Documents/MPCCloudSync/MPC One/Projects",
-			Status:       vault.Status{State: "ok", Files: 7948, Pending: 3, Problems: 1, LastSync: now},
+			Status:       vault.Status{State: "ok", Files: 7948, LocalFiles: 847, CloudOnly: 7101, Pending: 3, Problems: 1, LastSync: now},
 			ProblemFiles: []vault.ProblemFile{{Path: "Beat?.xpj", Why: vault.NameNotAllowed + `: it contains "?"`}},
 			Waiting: []vault.WaitingChange{
 				{Path: "Trust me_[ProjectData]/Vocal Chop 2.WAV", Kind: "upload", Size: 31 << 20, Now: true, Done: 12 << 20, Total: 31 << 20, Why: "Uploading now."},
@@ -27,8 +27,8 @@ func historySnapshot() app.Snapshot {
 					Why: "OneDrive is still holding this name for an earlier upload that didn't finish. Cloud Sync tries again at 7:42 PM."},
 				{Path: "A nice ride_[ProjectData]/TrapSoul-Melodic 1 Cmaj 130.WAV", Kind: "upload", Size: 22 << 20, Why: "Waiting to upload."},
 			}},
-		{ID: "s", Kind: string(vault.KindCloudBacked), Label: "Samples", Account: "gd", AccountLabel: "Google Drive", RemotePath: "/MPCCloudSync/MPC One/Samples", Status: vault.Status{State: "ok", Files: 1, LastSync: now}},
-		{ID: "sp", Kind: string(vault.KindCloudBacked), Label: "Splice", Account: "od", AccountLabel: "OneDrive - Joncas.Net", RemotePath: "/Documents/MPCCloudSync/MPC One/Splice", Status: vault.Status{State: "ok", Files: 41, LastSync: now}},
+		{ID: "s", Kind: string(vault.KindCloudBacked), Label: "Samples", Account: "gd", AccountLabel: "Google Drive", RemotePath: "/MPCCloudSync/MPC One/Samples", Status: vault.Status{State: "ok", Files: 1, LocalFiles: 1, LastSync: now}},
+		{ID: "sp", Kind: string(vault.KindCloudBacked), Label: "Splice", Account: "od", AccountLabel: "OneDrive - Joncas.Net", RemotePath: "/Documents/MPCCloudSync/MPC One/Splice", Status: vault.Status{State: "ok", Files: 41, LocalFiles: 41, LastSync: now}},
 	}
 	ev := []vault.Event{
 		{Time: now.Add(-26 * time.Hour), Kind: "info", Text: "Signed in to Google Drive as Andrew@Joncas.net"},
@@ -115,7 +115,8 @@ func TestWaitingOpensFilteredHistory(t *testing.T) {
 	u.mu.Lock()
 	var hitX, hitY int
 	for _, h := range u.hits {
-		if h.r.Max.X > u.w-100 && h.r.Min.X > u.w/2 && h.r.Dy() >= 100 && h.r.Dy() < 130 && h.r.Dx() < 400 {
+		if h.r.Min.X == 28+400+28+84 && h.action != nil { // the status on a folder card
+
 			hitX, hitY = h.r.Min.X+20, h.r.Min.Y+50
 			break
 		}
